@@ -102,7 +102,14 @@ epochs, BPTT for 200.
   $\propto 1/\sqrt{n}$. Feedback weights are scaled by (number of higher-order neurons / number of lower-order
   neurons). FA/DFA matrices must start within $90^\circ$ of the forward weights.
 - **Input normalization (§3.8):** each image is normalized to a constant average intensity, but the constant isn't
-  given. Pixels are then mapped linearly to 20–200 Hz Poisson rates.
+  given. Pixels "ranging from 0 to 1" are then mapped linearly to 20–200 Hz Poisson rates.
+  - **[derived]** The two statements can't both hold literally. MNIST training images have mean intensity $0.131$
+    ($0.065$ at the 5th percentile, $0.207$ at the 95th; a "1" averages $0.076$, a "0" $0.173$). Scaling every
+    image to the dataset mean pushes a pixel above 1 in 53% of images.
+  - **Decision:** `encoders.EncoderParameters(normalization="mean_clip", target_mean=0.1307)`: scale each image
+    to the MNIST training mean, then cap pixels at 1. The per-image mean rate is then $35$–$43.5$ Hz per pixel
+    (5th percentile to maximum), against $32$–$57$ Hz (5th to 95th percentile) with `normalization="none"`.
+    Whether the authors clipped is unknown.
 - **Rate units (§3.4):** targets are in Hz (200 / 20). $\gamma_T = 10^{-3}$ and $\gamma_R = 10^{-5}$ only make
   sense once the units of the rate estimate $\bar{E}$ are fixed (see `docs/norse/gotchas.md` G11).
 - **Notation:** eq. 4 defines the eligibility trace as $\bar{E}_j$, but eqs. 13–14 write $\tilde{E}_j$. §3.4.1 says
