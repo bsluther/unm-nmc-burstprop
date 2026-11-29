@@ -92,6 +92,15 @@ epochs, BPTT for 200.
   With our Hz trace, the same updates need $\eta \approx 10^{-4} \times \tau = 10^{-6}$.
 - **[hypothesis]** The MNIST experiments use the same trace scale and $\eta$ convention as Fig. 2. Check against
   training stability once the network runs; the figure may have been made separately.
+- **[derived]** In our units the Fig. 2 reading gives $\eta \approx 10^{-4} \tau^2 = 10^{-8}$: one factor of
+  $\tau$ because our trace is in Hz, and one because our weights are $\tau_s$ times the paper's (a spike of
+  weight $w$ moves $\tilde{V}_s$ by $w/\tau_s$). This is the default in `reference.LearningParameters`.
+- **Measured (`experiments/memorize.py`, 100 images, batch 10, gain 0.02):** the signed model memorizes at
+  $\eta = 10^{-6}$ (93% and 99% on two seeds after 300 epochs). At $10^{-8}$ nothing visible happens in
+  30,000 presentations, and at $10^{-5}$ the hidden layer goes silent. The paper's protocol has 200 times more
+  presentations (6 million), so this doesn't show $10^{-8}$ is wrong for full training. Batch averaging also
+  divides each sample's effect by the batch size. The unsigned model does not memorize at $10^{-6}$ (the whole
+  network goes silent) or $10^{-7}$ (stays near chance).
 - **Impact:** both choices set the scale at which weights, initialization, $\gamma_T$, $\gamma_R$, and $\eta$
   compare with the paper. Record each choice where it's made.
 
@@ -101,6 +110,14 @@ epochs, BPTT for 200.
   presynaptic neurons". Taken literally that's $\propto \sqrt{n}$. The cited convention is probably
   $\propto 1/\sqrt{n}$. Feedback weights are scaled by (number of higher-order neurons / number of lower-order
   neurons). FA/DFA matrices must start within $90^\circ$ of the forward weights.
+  - **Decision:** forward weights are $\mathcal{N}(0, g/\sqrt{n_{\text{pre}}})$ with gain $g = 0.02$
+    (`reference.NetworkParameters`). The paper gives no constant. With our somatic input convention (one spike of
+    weight $w$ moves $\tilde{V}_s$ by $w/\tau_s$), $g = 0.02$ makes the untrained network fire at about 46 Hz
+    (hidden) and 39 Hz (output), near the paper's 20–200 Hz targets. $g = 0.01$ leaves the outputs almost silent
+    and $g = 0.05$ drives them past 150 Hz (`experiments/init_rates.py`).
+  - **[derived]** Many neurons are silent for a whole sample at any gain (30% of hidden neuron-samples at
+    $g = 0.02$): the weights are zero-mean and every input fires at $\geq 20$ Hz, so about half the neurons get
+    net negative drive. A silent neuron can't burst, so it can't learn. Watch this once plasticity is on.
 - **Input normalization (§3.8):** each image is normalized to a constant average intensity, but the constant isn't
   given. Pixels "ranging from 0 to 1" are then mapped linearly to 20–200 Hz Poisson rates.
   - **[derived]** The two statements can't both hold literally. MNIST training images have mean intensity $0.131$
