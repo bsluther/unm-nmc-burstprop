@@ -59,6 +59,22 @@ epochs, BPTT for 200.
   Test it by measuring the hidden-layer $\Delta W$ against the true gradient, with and without a dendritic baseline
   subtraction.
 
+- **Measured (100 images, batch 10, $\eta = 10^{-6}$, gain 0.02; ablations on `experiments/memorize.py`):** the
+  unsigned model's failure to memorize is not caused by this baseline. It fails the same way with the feedback
+  scaled to zero. It also fails with no teacher, no regulariser and no feedback at all: the rule alone silences
+  every output within 50 epochs, while the signed rule under the same conditions changes nothing. The cause is
+  the rule's sampling noise (next item).
+- **[derived]** The unsigned rule changes a weight on *every* postsynaptic event, by $\pm 0.5\,\eta\,\tilde{E}_j$,
+  even at zero error. Only the small imbalance $P_B - 0.5$ carries signal. So the weights do a random walk, and
+  a neuron whose weights wander to where it stops firing stops updating and stays silent. To move the weights a
+  given distance over $N$ events, the noise-to-signal ratio is about $0.5 / ((P_B - 0.5)\sqrt{N})$: it shrinks
+  only with more events at a smaller $\eta$. Batch size doesn't change it.
+- **Measured:** with each burst replaced by its probability (no sampling), the unsigned model stays alive and
+  learns: 56% and 55% on two seeds after 300 epochs, against 93% and 99% for the signed model. Slower learning is
+  expected: near zero, $\sigma(\tilde{V}_d) - 0.5 \approx \tilde{V}_d / 4$ where $\tanh(\tilde{V}_d) \approx \tilde{V}_d$.
+- **[hypothesis]** The unsigned model works in the paper's regime (small $\eta$, 6 million presentations) and
+  fails in ours because we use a larger $\eta$ over far fewer presentations. Untested.
+
 ## 3. Noisy per-example error signal
 
 - **[paper]** The hidden target rate is 20 Hz (eq. 10). Samples last 100 ms (§3.8).

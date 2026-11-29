@@ -222,3 +222,20 @@ def test_unknown_model_or_feedback_name_is_an_error():
         reference.run_training(spikes, labels, weights, small_cfg(model="sined"))
     with pytest.raises(ValueError, match="unknown feedback"):
         reference.run_training(spikes, labels, weights, small_cfg(feedback="fa"))
+
+
+# --- with_setting ------------------------------------------------------------------------------------------------
+
+
+def test_with_setting_changes_one_nested_setting_and_leaves_the_original_alone():
+    cfg = reference.RunConfig()
+    changed = reference.with_setting(cfg, "learning.eta", 3e-5)
+    assert changed.learning.eta == 3e-5 and cfg.learning.eta == reference.LearningParameters().eta
+    assert changed.network == cfg.network and changed.learning.model == cfg.learning.model
+    assert reference.with_setting(cfg, "neuron.soma.tau_s", 0.02).neuron.soma.tau_s == 0.02
+    assert reference.with_setting(cfg, "seed", 4).seed == 4
+
+
+def test_with_setting_rejects_a_name_that_does_not_exist():
+    with pytest.raises(AttributeError, match="no setting"):
+        reference.with_setting(reference.RunConfig(), "learning.etta", 1e-5)

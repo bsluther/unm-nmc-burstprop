@@ -118,6 +118,22 @@ class LearningParameters(NamedTuple):
     p_baseline: float = 0.5
 
 
+class ProtocolParameters(NamedTuple):
+    """How the training data is presented (§3.9.1).
+
+    batch_size:   images presented together. Their weight changes are averaged (architecture §4), so the
+                  learning per image is eta / batch_size: compare learning rates across runs as that ratio.
+                  The paper presents one image at a time. 100 is ours, for speed: it learns the same curve as
+                  batch 10 at a tenth of eta, about five times faster (replication notes §5).
+    epochs:       passes over the training set (paper: 100).
+    train_limit:  images per epoch, or None for the whole training set. For quick looks.
+    """
+
+    batch_size: int = 100
+    epochs: int = 10
+    train_limit: int | None = None
+
+
 # --- Everything that defines a run -----------------------------------------------------------------------------
 class RunConfig(NamedTuple):
     """Every setting of one run, grouped by the part of the pipeline it belongs to. Save config_dict(cfg) with
@@ -130,6 +146,7 @@ class RunConfig(NamedTuple):
     teaching: target rates and strengths of the teaching signal and the hidden regulariser
               (teachingSig_hiddenTR.py). Its `tau` is not used here: the rate estimate is the neuron's trace,
               with time constant neuron.tau_trace.
+    protocol: batch size, epochs and how much of the training set to use.
     dt:       timestep, seconds (§3.9: 1 ms).
     n_steps:  timesteps per sample (§3.8: 100, so each sample lasts 100 ms).
     seed:     seeds the weights and the input spikes.
@@ -140,9 +157,19 @@ class RunConfig(NamedTuple):
     neuron: BurstParameters = BurstParameters()
     learning: LearningParameters = LearningParameters()
     teaching: TeachingParameters = TeachingParameters()
+    protocol: ProtocolParameters = ProtocolParameters()
     dt: float = 1e-3
     n_steps: int = 100
     seed: int = 0
+
+
+def with_setting(cfg, name: str, value):
+    """A copy of a config with one setting changed, named by its dotted path: with_setting(cfg, "learning.eta",
+    1e-5). Raises AttributeError for a name that doesn't exist, so a typo can't silently do nothing."""
+    head, _, rest = name.partition(".")
+    if head not in cfg._fields:
+        raise AttributeError(f"{type(cfg).__name__} has no setting {head!r} (it has {cfg._fields})")
+    return cfg._replace(**{head: with_setting(getattr(cfg, head), rest, value) if rest else value})
 
 
 def config_dict(cfg) -> dict:
