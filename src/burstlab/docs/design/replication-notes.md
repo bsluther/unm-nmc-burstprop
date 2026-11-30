@@ -202,23 +202,76 @@ Signed model, 784-100-10, batch 100, $\eta = 10^{-5}$, gain 0.02, test accuracy 
   in scale between our setup and theirs remains unidentified (candidates: weight scale, the Dirac-spike
   convention of §5, batch averaging).
 
-## 8. Deep networks go silent during training
+## 8. Deep networks go silent during training: the regulariser undershoots its target
 
-Signed model, 4 hidden layers of 100 (`layered.py`), batch 100. Short single-seed runs (8,000–16,000 images), so
-these are observations to follow up, not measurements.
+Signed model, 4 hidden layers of 100 (`layered.py`), batch 100, $\eta = 10^{-5}$, gain 0.02. Short single-seed runs
+(8,000–40,000 images) with instrumented scratch scripts, so these are leads with one seed behind them.
 
-- **[paper]** The signed model reaches $95.9 \pm 0.1\%$ with 4 hidden layers (§4.1).
-- **Measured:** an untrained 4-layer network is healthy at gain 0.02: every layer fires at 35–50 Hz. After 2,000
-  training images the layer rates are about 13, 8, 4, 2 and 1 Hz (bottom to top), and accuracy stays at chance.
-- **Measured:** the first layer's weights drift down in the mean (by about 0.04 of their initial standard
-  deviation) within the first 2,000 images. Every input fires at $\geq 20$ Hz, so a small mean shift moves
-  $\tilde{V}_s$ a lot. The one-hidden-layer network shows the same drift (hidden rate 49 Hz to 22 Hz) and
-  survives it. In the deep network the weights of the upper layers barely change, but at low input rates each
-  layer passes on about half the rate it receives, so the top layers go quiet.
-- **[derived]** Once the output layer is nearly silent it cannot emit bursts, so no error travels down, and
-  nothing brings the rates back up.
-- **Measured, none of these fixed it:** a higher gain (0.03, 0.04: all layers stay active for longer, accuracy
-  still at chance), a stronger regulariser ($\gamma_R = 10^{-4}$ to $10^{-3}$: quieter, not livelier), feedback
-  scale 1.0 or 0.3, and $\eta = 10^{-6}$ (the same decline, more slowly).
-- **Open:** why the early drift is downward, and what keeps the paper's deep networks active.
+- **[paper]** The signed model reaches $95.9 \pm 0.1\%$ with 4 hidden layers (§4.1). Hidden units are regularised
+  towards $\hat{E} = 20$ Hz with $\gamma_R = 10^{-5}$ (§3.4.2).
+- **Measured:** an untrained 4-layer network is healthy: every layer fires at 35–50 Hz. After 2,000 training
+  images the layer rates are about 13, 8, 4, 2 and 1 Hz (bottom to top) and accuracy stays at chance. Once the
+  output layer is nearly silent it emits no bursts, so no error travels down.
+- **Measured: the regulariser alone reproduces the collapse.** With the teacher and the feedback switched off,
+  the layer rates after 8,000 images are 10, 7, 3, 1 and 0.3 Hz, the same as in full training. In a
+  one-hidden-layer network the regulariser alone takes the hidden layer from 49 Hz to about 5 Hz, not to its
+  20 Hz target.
+- **[derived]** Size check: at 48 Hz, $R = 2\gamma_R(20 - 48) = -5.6 \times 10^{-4}$, so a fraction $5.6 \times 10^{-4}$
+  of events are negative bursts. Over 2,000 images that lowers every first-layer weight by about
+  $2.3 \times 10^{-5}$, which is 0.03 of the initial standard deviation, as measured. Because all 784 inputs fire
+  at $\geq 20$ Hz, that small common shift lowers $\tilde{V}_s$ by about 0.8 of the threshold.
+- **[hypothesis]** Why it undershoots: $R$ only acts when the neuron fires, and it reads the neuron's own 10 ms
+  rate estimate at that moment. A neuron that is silent for most images and fires at 20 Hz for a few has a low
+  mean rate, but reads 20 Hz whenever it is consulted. So the regulariser sets the rate *while active* to 20 Hz,
+  and the mean rate ends up well below. Not yet tested directly.
+- **Measured: the regulariser can't just be removed.** With $\gamma_R = 0$ the hidden rates run away (150 Hz with
+  one hidden layer, 300–600 Hz with four), the output weights turn inhibitory, and the output layer goes
+  permanently silent within 4,000 images. Training is a balance between the error feedback, which on net
+  raises hidden rates, and the regulariser, which lowers them. With one hidden layer they balance near 22 Hz.
+  In a deep network the lower layers get the full regulariser but little error feedback, and sink.
+- **Measured: it is not sampling noise.** Replacing bursts by their probabilities (as in §2) leaves the
+  4-layer collapse unchanged.
+- **Measured, none of these fixed it in 8,000–16,000 images:** gain 0.03 or 0.04 (all layers stay active for
+  longer, accuracy still at chance), a stronger regulariser (quieter), feedback scale 0.3 or 1.0, $\eta = 10^{-6}$.
+- **Open:** what keeps the paper's deep networks active. Candidates to test: a higher hidden target rate, a
+  gain tuned for sparse activity, and longer runs (`runs/sweeps/deep1`).
+
+## 9. The thesis code listing differs from the paper's text
+
+Stuck's MSc thesis (University of Ottawa, 2024, same title as the paper;
+https://ruor.uottawa.ca/items/ce5774fc-f727-4c33-b8b9-b6f1bb25324e) prints its Python simulation in an appendix.
+"L" numbers are the listing's own line numbers. The printed configuration is a demo (784-100-10, feedback
+alignment, 1,000 samples per epoch), so it may not be the exact code behind the paper's figures. Items marked
+**[thesis code]** were read from the listing and checked by us; nothing here has been run yet.
+
+- **[thesis code] Integration (L54–55):** `V_s += -(V_s/tau)*dt + somatic_inputs`, and the same for `V_d`. Inputs
+  are added without a $dt/\tau$ factor. So a spike of weight $w$ moves $\tilde{V}_s$ by $w$ (convention (c) of §5,
+  where ours is $w/\tau_s$), and a continuous dendritic signal $I$ settles $\tilde{V}_d$ at $(\tau_d/dt)\,I = 10\,I$,
+  ten times what eq. 5 gives and ten times ours.
+- **[thesis code] Trace and rate (L80, L223):** the trace jumps by 1 per event. The regulariser and the teacher
+  read it as `trace / tau`, which is in Hz, so the 20 / 200 Hz targets are consistent. Plasticity uses the raw
+  trace with $\eta = 10^{-4}$, once per burst, one image at a time (L276). In our units that is $\eta = 10^{-8}$ per
+  image, the value derived in §5.
+- **[thesis code] Initial weights (L396–402):** standard deviation $10/\sqrt{n_{\text{pre}}}$. In our units that is
+  gain 0.1, five times our 0.02.
+- **[thesis code] Feedback scale (L283, L414):** forward weights times $n_{\text{lower}}/n_{\text{higher}}$: 10 from
+  the output layer into a hidden layer of 100, and 1 between equal hidden layers. The paper's §3.7 wording gives
+  the inverse (0.1).
+- **[thesis code] Input (L14–31, L142–145):** each image is scaled so its pixels sum to 100 (mean intensity
+  0.128), with no clipping, and a pixel fires at $200 \times$ intensity Hz. There is no 20 Hz floor in the listing,
+  so black pixels are silent. The paper's §3.8 says 20–200 Hz.
+- **[thesis code]** No bias, noise, homeostasis or weight clipping. $\gamma_T = 10^{-3}$, $\gamma_R = 10^{-5}$,
+  targets 200 / 20 / 20 Hz, as in the paper.
+- **[derived] The thesis conventions in our units:** gain 0.1; feedback scale $n_{\text{lower}}/n_{\text{higher}}$;
+  $\gamma_T = 10^{-2}$ and $\gamma_R = 10^{-4}$ (the factor $\tau_d/dt$); $\eta = 10^{-8}$ per image ($10^{-6}$ at batch
+  100); input rate $200 \times$ intensity with mean intensity 0.128, no floor, no clip.
+- **[hypothesis]** This accounts for the scale gap of §7 (their error signals are near saturation, ours are
+  far from it) and for §8: with weights five times larger, neurons are driven by fluctuations, fire on every
+  image, and a small common shift in the weights can't silence them, while feedback about 500 times stronger
+  than ours at "paper" scale dwarfs the regulariser in every layer.
+- **Related work (from the papers and Payeur's code):** Payeur's spiking model rescues silent neurons
+  explicitly: on each presynaptic spike, a weight is potentiated if the postsynaptic rate estimate is below
+  2 Hz (`spikingburstprop/src/AdaptiveEBCPConnection.cpp`), and every compartment gets private noise. His
+  rate model and BurstCCN (Greedy et al.) use sigmoid units with biases, which cannot go silent, and BurstCCN's
+  deep results are rate-based. Only Stuck trains deep spiking Burstprop.
 

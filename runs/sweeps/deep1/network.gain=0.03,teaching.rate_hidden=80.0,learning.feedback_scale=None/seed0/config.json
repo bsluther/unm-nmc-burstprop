@@ -1,0 +1,54 @@
+{
+  "encoder": {
+    "normalization": "mean_clip",
+    "target_mean": 0.1307,
+    "rate_min": 20.0,
+    "rate_max": 200.0
+  },
+  "network": {
+    "n_in": 784,
+    "hidden_sizes": [
+      100,
+      100,
+      100,
+      100
+    ],
+    "n_out": 10,
+    "gain": 0.03
+  },
+  "neuron": {
+    "soma": {
+      "tau_s": 0.01,
+      "v_th": 1.0,
+      "v_reset": 0.0
+    },
+    "dendrite": {
+      "tau_d": 0.01,
+      "v_reset": 0.0
+    },
+    "tau_trace": 0.01
+  },
+  "learning": {
+    "model": "signed",
+    "eta": 1e-05,
+    "feedback": "symmetric",
+    "feedback_scale": null,
+    "p_baseline": 0.5
+  },
+  "teaching": {
+    "tau": 0.01,
+    "gamma_t": 0.001,
+    "gamma_r": 1e-05,
+    "rate_high": 200.0,
+    "rate_low": 20.0,
+    "rate_hidden": 80.0
+  },
+  "protocol": {
+    "batch_size": 100,
+    "epochs": 5,
+    "train_limit": null
+  },
+  "dt": 0.001,
+  "n_steps": 100,
+  "seed": 0
+}
