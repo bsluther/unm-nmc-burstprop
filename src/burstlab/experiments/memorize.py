@@ -34,21 +34,27 @@ import time
 import torch
 from torch import Tensor
 
-from burstlab import reference
+from burstlab import layered, reference
 from burstlab.data import mnist_loaders
 from burstlab.encoders import pixels_to_rates, poisson_spikes
 
 
 def evaluate(
-    weights: reference.Weights,
+    weights,  # reference.Weights, or a list of weight matrices from layered.init_weights
     images: Tensor,
     labels: Tensor,
     cfg: reference.RunConfig,
     generator: torch.Generator,
-) -> dict[str, float]:
-    """Present every image once with learning off, and summarize how the network responds."""
+) -> dict:
+    """Present every image once with learning off, and summarize how the network responds.
+
+    Works for any number of hidden layers. hidden_hz and hidden_silent cover all hidden neurons together;
+    layer_hz and layer_silent list every layer of neurons separately, bottom to top, the output layer last.
+    """
     spikes = poisson_spikes(pixels_to_rates(images, cfg.encoder), cfg.n_steps, cfg.dt, generator)
-    hidden_counts, out_counts = reference.run_inference(spikes, weights, cfg.neuron, cfg.dt)
+    counts = layered.run_inference(spikes, list(weights), cfg.neuron, cfg.dt)
+    out_counts = counts[-1]
+    hidden_counts = torch.cat(counts[:-1], dim=1)  # (batch, all hidden neurons)
     duration = cfg.n_steps * cfg.dt
     is_correct_class = torch.nn.functional.one_hot(labels, out_counts.shape[1]).bool()
     return {
@@ -58,6 +64,8 @@ def evaluate(
         "hidden_hz": (hidden_counts / duration).mean().item(),
         "hidden_silent": (hidden_counts == 0).float().mean().item(),
         "out_silent": (out_counts == 0).float().mean().item(),
+        "layer_hz": [(c / duration).mean().item() for c in counts],
+        "layer_silent": [(c == 0).float().mean().item() for c in counts],
     }
 
 

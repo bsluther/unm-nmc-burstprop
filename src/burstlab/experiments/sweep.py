@@ -9,6 +9,9 @@ You name the settings to vary by their dotted path in RunConfig, with the values
 
     --vary learning.eta=3e-6,3e-5  --vary network.gain=0.015,0.03
 
+Layer sizes are written with an x: --vary network.hidden_sizes=100,100x100,100x100x100,100x100x100x100 is the
+depth axis of Fig. 3A1, and network.hidden_sizes=100,200,400,800 the width axis of Fig. 3A2.
+
 By default each setting is varied on its own around the baseline ("one at a time"): the example above is the
 baseline plus 4 runs. With --grid it's every combination: 4 runs. --seeds repeats every configuration.
 --base changes the baseline itself, in the same key=value form.
@@ -39,7 +42,7 @@ import time
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path
 
-from burstlab import reference
+from burstlab import layered, reference
 from burstlab.experiments.train_mnist import FAST_LEARNING, train
 
 
@@ -74,7 +77,11 @@ def typed_values(cfg: reference.RunConfig, name: str, texts: list[str]) -> list:
                 f"{type(current).__name__} has no setting {part!r} (it has {current._fields})"
             )
         current = getattr(current, part)
-    return list(texts) if isinstance(current, str) else [parse_value(t) for t in texts]
+    if isinstance(current, str):
+        return list(texts)
+    if isinstance(current, tuple):  # layer sizes: '100x100' -> (100, 100)
+        return [tuple(int(n) for n in t.split("x")) for t in texts]
+    return [parse_value(t) for t in texts]
 
 
 def variants(vary: list[tuple[str, list]], grid: bool) -> list[dict]:
@@ -89,7 +96,12 @@ def variants(vary: list[tuple[str, list]], grid: bool) -> list[dict]:
 
 
 def variant_name(settings: dict) -> str:
-    return ",".join(f"{name}={value}" for name, value in settings.items()) or "baseline"
+    """A directory-friendly name: 'learning.eta=3e-05', 'network.hidden_sizes=100x100', or 'baseline'."""
+
+    def text(value) -> str:
+        return "x".join(str(n) for n in value) if isinstance(value, tuple) else str(value)
+
+    return ",".join(f"{name}={text(value)}" for name, value in settings.items()) or "baseline"
 
 
 def run_one(job: tuple[reference.RunConfig, Path]) -> tuple[Path, list[dict], float]:
@@ -124,7 +136,7 @@ def main() -> None:
     parser.add_argument("--out-dir", type=Path, default=Path("runs/sweeps"))
     args = parser.parse_args()
 
-    base = reference.RunConfig(learning=FAST_LEARNING)
+    base = reference.RunConfig(network=layered.LayeredNetworkParameters(), learning=FAST_LEARNING)
     for name, texts in args.base:
         base = reference.with_setting(base, name, typed_values(base, name, texts)[0])
     vary = [(name, typed_values(base, name, texts)) for name, texts in args.vary]

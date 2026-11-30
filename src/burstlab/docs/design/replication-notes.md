@@ -187,7 +187,38 @@ Signed model, 784-100-10, batch 100, $\eta = 10^{-5}$, gain 0.02, test accuracy 
 - **Measured:** a stronger regulariser hurts: $\gamma_R = 10^{-4}$ gives 85.8%, $10^{-3}$ gives 20%. Gain
   (0.015–0.03) and input normalization (`mean_clip` against `none`) move accuracy by under a point.
   $\eta = 3 \times 10^{-5}$ is worse (86%); $3 \times 10^{-6}$ is slightly behind at 10 epochs.
+- **Measured (100 epochs, 5 seeds, feedback scale 1.0; `runs/sweeps/signed100`):** the paper reports
+  $97.2 \pm 0.1\%$ for the signed model on this network.
+
+  | $\gamma_T$ | Final test accuracy | Best epoch's test accuracy |
+  |---|---|---|
+  | $10^{-3}$ | $96.1 \pm 0.1\%$ | $96.4 \pm 0.0\%$ |
+  | $3 \times 10^{-3}$ | $96.3 \pm 0.1\%$ | $96.6 \pm 0.1\%$ |
+
+  ($\pm$ is the standard error of the mean.) Accuracy was 94.8% / 95.3% at 10 epochs and 95.6% / 96.0% at 30, so
+  most of the gain comes early. The hidden layer ends at about 30 Hz / 50 Hz with 48% / 40% of hidden neurons
+  silent on a given sample.
 - **[hypothesis]** Our error signals are far from saturation where the paper's were near it, so some difference
   in scale between our setup and theirs remains unidentified (candidates: weight scale, the Dirac-spike
   convention of §5, batch averaging).
+
+## 8. Deep networks go silent during training
+
+Signed model, 4 hidden layers of 100 (`layered.py`), batch 100. Short single-seed runs (8,000–16,000 images), so
+these are observations to follow up, not measurements.
+
+- **[paper]** The signed model reaches $95.9 \pm 0.1\%$ with 4 hidden layers (§4.1).
+- **Measured:** an untrained 4-layer network is healthy at gain 0.02: every layer fires at 35–50 Hz. After 2,000
+  training images the layer rates are about 13, 8, 4, 2 and 1 Hz (bottom to top), and accuracy stays at chance.
+- **Measured:** the first layer's weights drift down in the mean (by about 0.04 of their initial standard
+  deviation) within the first 2,000 images. Every input fires at $\geq 20$ Hz, so a small mean shift moves
+  $\tilde{V}_s$ a lot. The one-hidden-layer network shows the same drift (hidden rate 49 Hz to 22 Hz) and
+  survives it. In the deep network the weights of the upper layers barely change, but at low input rates each
+  layer passes on about half the rate it receives, so the top layers go quiet.
+- **[derived]** Once the output layer is nearly silent it cannot emit bursts, so no error travels down, and
+  nothing brings the rates back up.
+- **Measured, none of these fixed it:** a higher gain (0.03, 0.04: all layers stay active for longer, accuracy
+  still at chance), a stronger regulariser ($\gamma_R = 10^{-4}$ to $10^{-3}$: quieter, not livelier), feedback
+  scale 1.0 or 0.3, and $\eta = 10^{-6}$ (the same decline, more slowly).
+- **Open:** why the early drift is downward, and what keeps the paper's deep networks active.
 
