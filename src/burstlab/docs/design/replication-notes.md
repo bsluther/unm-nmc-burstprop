@@ -291,9 +291,50 @@ alignment, 1,000 samples per epoch), so it may not be the exact code behind the 
   ($\eta = 10^{-6}$), 2 seeds, 30,000 images: the layer rates agree to within 1 Hz at every checkpoint (for example
   3, 21, 8, 19, 7 Hz against 3, 21, 8, 20, 7 Hz), and both stay at chance. So batch 100 at a matched
   per-image learning rate reproduces online training here, and the four-layer failure is the same either way.
-- **Open:** whether the thesis listing itself trains four layers with its printed settings. Running a
-  transcription of the listing would separate "their deep runs used other settings" from "our code differs
-  from theirs somewhere we haven't found".
+- **Measured: a port of the thesis listing behaves like our code.** We wrote a separate numpy version of the
+  listing in its own units (a spike moves $\tilde{V}_s$ by $w$, trace jumps by 1, $\eta = 10^{-4}$, weights
+  $10/\sqrt{n}$, one image at a time, signed, symmetric feedback) and ran it with the printed parameter values.
+  Mean rate per layer, bottom to top, four hidden layers of 100:
+
+  | Images seen | Port of the listing (seed 0) | `layered.py`, `presets.thesis`, batch 1 (seed 0) |
+  |---|---|---|
+  | 10,000 | 7, 42, 10, 39, 5 Hz | 9, 38, 12, 40, 6 Hz |
+  | 20,000 | 3, 25, 7, 25, 4 Hz | 4, 25, 10, 25, 6 Hz |
+  | 30,000 | 3, 20, 6, 19, 5 Hz | 3, 20, 8, 19, 7 Hz |
+
+  Both stay at chance (8–12%), and a second seed of the port agrees. With one hidden layer the port reaches
+  54% and 58% after 30,000 images, in line with ours (71% after 60,000). So our implementation and the unit
+  conversions in `presets.thesis` reproduce the listing, and the listing with its printed settings does not
+  train four hidden layers in the first 30,000 images. The paper's deep results must rest on something not
+  printed: other settings, or behaviour over far more presentations (ours reached only 16–18% after 600,000).
+  Caveat: the port and `layered.py` were written by the same reader of the listing, so a shared misreading is
+  not excluded.
+- **Measured:** the listing's indentation is lost in the extracted text, so the output-rate update could sit
+  inside the output-layer branch or at the level of the layer loop. The port fails the same way under both
+  readings (four layers, 20,000 images: 3, 24, 6, 23, 2 Hz).
+- **First-principles review (a second reading of the listing and of our code, with small experiments):**
+  - It found no material difference between `layered.run_training` and the listing, and checked every value
+    in `presets.thesis`.
+  - **[derived]** Because a neuron only learns on its own events, the expected update is
+    $\Delta w_{ij} \propto r_i \tanh(\tilde{V}_{d,i})\,\tilde{E}_j$: the slope of the activation in the true
+    gradient is replaced by the neuron's own rate $r_i$ at every layer. A silent neuron gets no update however
+    large its error.
+  - **[derived]** The regulariser alone settles where the event-weighted rate $E[r^2]/E[r]$ equals the target,
+    so the mean rate is about (fraction of images the neuron is active on) $\times$ target. **Measured:** in a
+    regulariser-only run under `presets.tuned`, the hidden layer ends at 5.0 Hz mean, active on 25% of
+    neuron-images, at 20.1 Hz while active. This confirms the hypothesis of §8.
+  - **[derived]** The presynaptic trace is non-negative and there are no biases, so each burst moves a
+    neuron's drive the same way on every image: it can't lower its rate for one image without lowering it for
+    all. The first layer suffers most because its inputs are fixed.
+  - **Measured:** bursts multiply on the way down. Under `presets.thesis` at the start of training, 84%, 81%,
+    65% and 26% of events are bursts in hidden layers 1 to 4, and in layer 1 their signs within a presentation
+    agree no better than chance. Under `presets.tuned` the burst fraction also grows downward (0.3% at the
+    top hidden layer to 5.8% at the bottom).
+  - **Measured:** the output layer collapses separately: 46% of its events are negative bursts at the start
+    under `presets.thesis`.
+  - Suggested next steps, in its order: scan the hidden target rate (40–100 Hz); set the feedback scale between
+    hidden layers so the burst fraction is flat with depth (about 0.2–0.3 under `presets.tuned`); protect the
+    output layer; replace the event-gated regulariser with a rate-based one (a departure from the model).
 - **Related work (from the papers and Payeur's code):** Payeur's spiking model rescues silent neurons
   explicitly: on each presynaptic spike, a weight is potentiated if the postsynaptic rate estimate is below
   2 Hz (`spikingburstprop/src/AdaptiveEBCPConnection.cpp`), and every compartment gets private noise. His
