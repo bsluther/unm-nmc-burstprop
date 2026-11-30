@@ -138,3 +138,66 @@ def test_same_seed_gives_the_same_deep_training_result():
     a, _ = layered.run_training(spikes, labels, weights, deep_cfg(), gen(5))
     b, _ = layered.run_training(spikes, labels, weights, deep_cfg(), gen(5))
     assert all(torch.equal(x, y) for x, y in zip(a, b))
+
+
+# --- Options beyond the paper's text -----------------------------------------------------------------------------
+
+
+def test_feedback_scale_hidden_applies_between_hidden_layers_only():
+    learn = reference.LearningParameters(feedback_scale=1.0, feedback_scale_hidden=0.25)
+    w = torch.randn(20, 30, generator=gen())
+    torch.testing.assert_close(
+        reference.feedback_weights(w, learn, between_hidden=True), 0.25 * w.T
+    )
+    torch.testing.assert_close(
+        reference.feedback_weights(w, learn), w.T
+    )  # into the top hidden layer
+    unset = reference.LearningParameters(feedback_scale=1.0)
+    torch.testing.assert_close(reference.feedback_weights(w, unset, between_hidden=True), w.T)
+
+
+def test_feedback_scale_hidden_changes_lower_layers_but_not_a_one_hidden_layer_network():
+    spikes, labels = batch_of_spikes(batch=8)
+    weights = layered.init_weights(DEEP, gen())
+    same = deep_cfg(feedback_scale=1.0)
+    damped = deep_cfg(feedback_scale=1.0, feedback_scale_hidden=0.1)
+    a, _ = layered.run_training(spikes, labels, weights, same, gen(2))
+    b, _ = layered.run_training(spikes, labels, weights, damped, gen(2))
+    assert not torch.equal(
+        a[0], b[0]
+    )  # the bottom layer hears the layers above through a hidden-hidden link
+    one = reference.RunConfig(network=ONE_HIDDEN, learning=same.learning)
+    one_damped = reference.RunConfig(network=ONE_HIDDEN, learning=damped.learning)
+    w1 = layered.init_weights(ONE_HIDDEN, gen())
+    c, _ = layered.run_training(spikes, labels, w1, one, gen(2))
+    d, _ = layered.run_training(spikes, labels, w1, one_damped, gen(2))
+    assert all(torch.equal(x, y) for x, y in zip(c, d))
+
+
+def test_unsigned_feedback_minus_baseline_averages_zero_when_there_is_no_error():
+    """At rest every event bursts with probability 0.5, so B - 0.5 S has mean zero, where B has mean 0.5 S."""
+    g = gen()
+    events = (torch.rand(2000, 50, generator=g) < 0.3).float()
+    burst_train = events * (torch.rand(2000, 50, generator=g) < 0.5).float()
+    above = layered.LayerSignals(events, burst_train, torch.zeros_like(events))
+    b = torch.rand(20, 50, generator=g)  # all-positive feedback weights, so a baseline can't hide
+    plain = reference.LearningParameters(model="unsigned")
+    minus = plain._replace(unsigned_feedback="bursts_minus_baseline")
+    raw = layered.feedback_input(False, above, b, DT, plain).mean()
+    centred = layered.feedback_input(False, above, b, DT, minus).mean()
+    assert raw > 1000 and abs(centred) < 0.05 * raw
+    with pytest.raises(ValueError, match="unknown unsigned_feedback"):
+        layered.feedback_input(False, above, b, DT, plain._replace(unsigned_feedback="x"))
+
+
+def test_reference_network_refuses_options_it_does_not_implement():
+    spikes, labels = batch_of_spikes()
+    learn = reference.LearningParameters(
+        model="unsigned", unsigned_feedback="bursts_minus_baseline"
+    )
+    cfg = reference.RunConfig(network=ONE_HIDDEN, learning=learn)
+    with pytest.raises(ValueError, match="use layered.py"):
+        reference.run_training(spikes, labels, reference.init_weights(ONE_HIDDEN, gen()), cfg)
+    layered.run_training(
+        spikes, labels, layered.init_weights(ONE_HIDDEN, gen()), cfg, gen(1)
+    )  # runs

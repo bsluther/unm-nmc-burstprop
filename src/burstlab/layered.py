@@ -151,11 +151,22 @@ def step_layer(
     return LayerSignals(events, bursts, torch.zeros_like(bursts)), state
 
 
-def feedback_input(signed: bool, above: LayerSignals, b: Tensor, dt: float) -> Tensor:
+def feedback_input(
+    signed: bool, above: LayerSignals, b: Tensor, dt: float, learn: LearningParameters
+) -> Tensor:
     """Dendritic input from the bursts of the layer above (eq. 8 signed, eq. 7 unsigned)."""
     if signed:
         return feedback_input_signed(above.bursts, above.bursts_minus, b, dt)
-    return feedback_input_unsigned(above.bursts, b, dt)
+    if learn.unsigned_feedback == "bursts":
+        return feedback_input_unsigned(above.bursts, b, dt)
+    if learn.unsigned_feedback == "bursts_minus_baseline":
+        # The thesis code's version: with no error, bursts are a fraction p_baseline of events, so this
+        # averages zero and the dendrites below see only the error.
+        return feedback_input_unsigned(above.bursts - learn.p_baseline * above.events, b, dt)
+    raise ValueError(
+        f"unknown unsigned_feedback {learn.unsigned_feedback!r}: "
+        "expected 'bursts' or 'bursts_minus_baseline'"
+    )
 
 
 def weight_change(
@@ -209,8 +220,9 @@ def run_training(
             if k < top:
                 # Hidden dendrite: the PREVIOUS step's bursts from the layer above, through the transposed
                 # forward weights (eqs. 7-8), plus this layer's regulariser (eqs. 10, 12).
-                b = feedback_weights(weights[k + 1], learn)
-                i_fb = feedback_input(signed, previous[k + 1], b, dt)
+                # The layer above is another hidden layer unless it is the output layer.
+                b = feedback_weights(weights[k + 1], learn, between_hidden=k + 1 < top)
+                i_fb = feedback_input(signed, previous[k + 1], b, dt, learn)
                 r = regularisation_signal(states[k].trace, teach.rate_hidden, teach.gamma_r)
                 i_d = dendritic_input_hidden(i_fb, r)
             else:

@@ -113,6 +113,17 @@ class LearningParameters(NamedTuple):
                        "lower_over_higher"  the inverse, what the thesis code does (replication notes §9):
                                             100 / 10 = 10.
                      Both give 1 between layers of equal size.
+    feedback_scale_hidden:  factor on the feedback weights between two hidden layers, when it should differ
+                     from the one into the top hidden layer. None means "no separate value": those
+                     connections follow feedback_scale / feedback_rule like the rest. Only layered.py has
+                     such connections. Bursts multiply on the way down a deep network (replication notes
+                     §9), and a value below 1 here damps that.
+    unsigned_feedback:  what the unsigned model sends down the feedback connections. One of:
+                       "bursts"                 the burst train B, as in eq. 7.
+                       "bursts_minus_baseline"  B - B_P * S, what the thesis code does (replication notes
+                                                §9). With no error it averages zero, where "bursts" leaves a
+                                                baseline in the dendrites below (replication notes §2).
+                     Only layered.py implements the second.
     p_baseline:      B_P, the burst probability that the unsigned rule treats as "no error" (eq. 14: 0.5).
     """
 
@@ -122,6 +133,8 @@ class LearningParameters(NamedTuple):
     feedback_scale: float | None = None
     p_baseline: float = 0.5
     feedback_rule: str = "higher_over_lower"
+    feedback_scale_hidden: float | None = None
+    unsigned_feedback: str = "bursts"
 
 
 class ProtocolParameters(NamedTuple):
@@ -243,7 +256,7 @@ def predict(out_counts: Tensor) -> Tensor:
 
 
 # --- Stage 2: the same pass, with learning -----------------------------------------------------------------------
-def feedback_weights(w_out: Tensor, p: LearningParameters) -> Tensor:
+def feedback_weights(w_out: Tensor, p: LearningParameters, between_hidden: bool = False) -> Tensor:
     """Weights from the output layer's bursts onto the hidden dendrites, shaped (n_hidden, n_out).
 
     "symmetric": the transpose of the forward weights, times feedback_scale (§3.7). A hidden neuron hears back
@@ -254,7 +267,9 @@ def feedback_weights(w_out: Tensor, p: LearningParameters) -> Tensor:
     if p.feedback != "symmetric":
         raise ValueError(f"unknown feedback {p.feedback!r}: expected 'symmetric'")
     n_higher, n_lower = w_out.shape
-    if p.feedback_scale is not None:
+    if between_hidden and p.feedback_scale_hidden is not None:
+        scale = p.feedback_scale_hidden
+    elif p.feedback_scale is not None:
         scale = p.feedback_scale
     elif p.feedback_rule == "higher_over_lower":
         scale = n_higher / n_lower
@@ -287,6 +302,10 @@ def run_training(
     if learn.model not in ("signed", "unsigned"):
         raise ValueError(f"unknown model {learn.model!r}: expected 'signed' or 'unsigned'")
     signed = learn.model == "signed"
+    if learn.unsigned_feedback != "bursts":
+        raise ValueError(
+            "reference.run_training only implements unsigned_feedback='bursts': use layered.py"
+        )
     w_hidden, w_out = weights
     n_steps, batch, n_in = spikes.shape
     n_hidden, n_out = w_hidden.shape[0], w_out.shape[0]
