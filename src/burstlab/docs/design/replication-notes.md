@@ -117,6 +117,10 @@ epochs, BPTT for 200.
   presentations (6 million), so this doesn't show $10^{-8}$ is wrong for full training. Batch averaging also
   divides each sample's effect by the batch size. The unsigned model does not memorize at $10^{-6}$ (the whole
   network goes silent) or $10^{-7}$ (stays near chance).
+- **Measured (batch size):** batch 100 at $\eta = 10^{-5}$ learns the same curve as batch 10 at $\eta = 10^{-6}$
+  (89.8% against 89.1% test accuracy after 5 epochs), about five times faster on one CPU thread. The learning
+  per image is $\eta / \text{batch size}$, here $10^{-7}$. This is the default protocol
+  (`reference.ProtocolParameters`).
 - **Impact:** both choices set the scale at which weights, initialization, $\gamma_T$, $\gamma_R$, and $\eta$
   compare with the paper. Record each choice where it's made.
 
@@ -154,3 +158,36 @@ epochs, BPTT for 200.
   activity over the sample.
 - **BPTT baseline (§3.10):** a "sigmoid" surrogate and lr $2 \times 10^{-4}$. The optimizer and loss aren't
   specified. Norse's `"super"` surrogate is a fast sigmoid, not a logistic sigmoid (`docs/norse/gotchas.md` G13).
+
+## 7. Error-signal strength: the paper's values are too weak in our setup
+
+Signed model, 784-100-10, batch 100, $\eta = 10^{-5}$, gain 0.02, test accuracy after 10 epochs, mean of 2 seeds
+(`runs/sweeps/plateau1`, `plateau2`; made with `experiments/sweep.py`).
+
+- **[paper]** $\gamma_T = 10^{-3}$ was chosen as "strong enough ... while avoiding error signal saturation"
+  (§3.4.1), and feedback weights are scaled by (higher-order neurons / lower-order neurons) $= 0.1$ "to ensure
+  error signals do not saturate" (§3.7).
+- **Measured:** with those values we reach 91.1% at 10 epochs and 92.6% at 30, with the hidden layer at about
+  10 Hz and 75% of hidden neurons silent on a given sample. Accuracy rises with either signal:
+
+  | Feedback scale | $\gamma_T$ | Test accuracy | Hidden rate |
+  |---|---|---|---|
+  | 0.03 | $10^{-3}$ | 85.5% | 6 Hz |
+  | 0.1 (paper) | $3 \times 10^{-4}$ | 83.9% | 6 Hz |
+  | 0.1 (paper) | $10^{-3}$ (paper) | 91.1% | 10 Hz |
+  | 0.3 | $10^{-3}$ | 93.1% | 14 Hz |
+  | 0.1 | $3 \times 10^{-3}$ | 93.5% | 15 Hz |
+  | 1.0 | $10^{-3}$ | 94.8% | 25 Hz |
+  | 3.0 | $10^{-3}$ | 95.1% | 40 Hz |
+  | 1.0 | $3 \times 10^{-3}$ | 95.3% | 35 Hz |
+  | 10.0 | $10^{-3}$ | 94.8% | 66 Hz |
+
+- **Measured:** too strong is unstable. With (feedback scale) $\times\ \gamma_T \geq 9 \times 10^{-3}$ accuracy
+  peaks and then collapses within 10 epochs (final 20–75%).
+- **Measured:** a stronger regulariser hurts: $\gamma_R = 10^{-4}$ gives 85.8%, $10^{-3}$ gives 20%. Gain
+  (0.015–0.03) and input normalization (`mean_clip` against `none`) move accuracy by under a point.
+  $\eta = 3 \times 10^{-5}$ is worse (86%); $3 \times 10^{-6}$ is slightly behind at 10 epochs.
+- **[hypothesis]** Our error signals are far from saturation where the paper's were near it, so some difference
+  in scale between our setup and theirs remains unidentified (candidates: weight scale, the Dirac-spike
+  convention of §5, batch averaging).
+

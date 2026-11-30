@@ -55,12 +55,26 @@ def parse_value(text: str):
     return text
 
 
-def parse_setting(text: str) -> tuple[str, list]:
-    """'learning.eta=3e-6,3e-5' -> ('learning.eta', [3e-06, 3e-05])."""
+def parse_setting(text: str) -> tuple[str, list[str]]:
+    """'learning.eta=3e-6,3e-5' -> ('learning.eta', ['3e-6', '3e-5']). The values stay text until typed_values
+    knows what kind of setting they are for."""
     name, _, values = text.partition("=")
     if not values:
         raise argparse.ArgumentTypeError(f"expected name=value[,value...], got {text!r}")
-    return name.strip(), [parse_value(v.strip()) for v in values.split(",")]
+    return name.strip(), [v.strip() for v in values.split(",")]
+
+
+def typed_values(cfg: reference.RunConfig, name: str, texts: list[str]) -> list:
+    """Convert the text of each value to match the setting it is for. A setting that holds a name (such as
+    encoder.normalization) keeps its values as text, so the name "none" is not mistaken for "no value"."""
+    current = cfg
+    for part in name.split("."):
+        if part not in current._fields:
+            raise AttributeError(
+                f"{type(current).__name__} has no setting {part!r} (it has {current._fields})"
+            )
+        current = getattr(current, part)
+    return list(texts) if isinstance(current, str) else [parse_value(t) for t in texts]
 
 
 def variants(vary: list[tuple[str, list]], grid: bool) -> list[dict]:
@@ -111,12 +125,13 @@ def main() -> None:
     args = parser.parse_args()
 
     base = reference.RunConfig(learning=FAST_LEARNING)
-    for name, values in args.base:
-        base = reference.with_setting(base, name, values[0])
+    for name, texts in args.base:
+        base = reference.with_setting(base, name, typed_values(base, name, texts)[0])
+    vary = [(name, typed_values(base, name, texts)) for name, texts in args.vary]
 
     sweep_dir = args.out_dir / args.name
     jobs, labels = [], {}
-    for settings in variants(args.vary, args.grid):
+    for settings in variants(vary, args.grid):
         cfg = base
         for name, value in settings.items():
             cfg = reference.with_setting(cfg, name, value)
@@ -135,16 +150,22 @@ def main() -> None:
         mnist_loaders(1)  # download the data once here, not in every worker at the same moment
     t0 = time.time()
     # "spawn" starts each worker as a fresh Python, which is the safe way to combine processes with torch.
+    failed = 0
     with ProcessPoolExecutor(args.jobs, mp_context=multiprocessing.get_context("spawn")) as pool:
-        for n, future in enumerate(as_completed([pool.submit(run_one, job) for job in jobs]), 1):
-            run_dir, rows, seconds = future.result()
-            print(
-                f"[{n}/{len(jobs)}, {time.time() - t0:5.0f} s] {run_dir.relative_to(sweep_dir)}: "
-                f"final {rows[-1]['accuracy']:.2%} ({seconds:.0f} s)",
-                flush=True,
-            )
+        futures = {pool.submit(run_one, job): job[1] for job in jobs}
+        for n, future in enumerate(as_completed(futures), 1):
+            where = f"[{n}/{len(jobs)}, {time.time() - t0:5.0f} s] {futures[future].relative_to(sweep_dir)}"
+            try:
+                _, rows, seconds = future.result()
+            except Exception as error:  # noqa: BLE001  (one bad configuration must not lose the rest)
+                failed += 1
+                print(f"{where}: FAILED: {type(error).__name__}: {error}", flush=True)
+                continue
+            print(f"{where}: final {rows[-1]['accuracy']:.2%} ({seconds:.0f} s)", flush=True)
 
     write_summary(sweep_dir, labels)
+    if failed:
+        raise SystemExit(f"{failed} of {len(jobs)} runs failed (see FAILED lines above)")
 
 
 def write_summary(sweep_dir: Path, labels: dict) -> None:
