@@ -106,8 +106,13 @@ class LearningParameters(NamedTuple):
     feedback:        where the feedback weights come from. One of:
                        "symmetric"  the transpose of the forward weights w_out, kept equal as they learn (§3.7).
                      Feedback alignment and its variants would be new names here.
-    feedback_scale:  factor on the feedback weights. None means the paper's rule (§3.7): the number of
-                     higher-order neurons divided by the number of lower-order ones (10 / 100 = 0.1).
+    feedback_scale:  factor on the feedback weights. None means "use feedback_rule".
+    feedback_rule:   how the factor is set from the two layers' sizes when feedback_scale is None. One of:
+                       "higher_over_lower"  higher-order neurons / lower-order neurons, the paper's wording
+                                            (§3.7): 10 / 100 = 0.1 from the output into a hidden layer of 100.
+                       "lower_over_higher"  the inverse, what the thesis code does (replication notes §9):
+                                            100 / 10 = 10.
+                     Both give 1 between layers of equal size.
     p_baseline:      B_P, the burst probability that the unsigned rule treats as "no error" (eq. 14: 0.5).
     """
 
@@ -116,6 +121,7 @@ class LearningParameters(NamedTuple):
     feedback: str = "symmetric"
     feedback_scale: float | None = None
     p_baseline: float = 0.5
+    feedback_rule: str = "higher_over_lower"
 
 
 class ProtocolParameters(NamedTuple):
@@ -247,8 +253,17 @@ def feedback_weights(w_out: Tensor, p: LearningParameters) -> Tensor:
     """
     if p.feedback != "symmetric":
         raise ValueError(f"unknown feedback {p.feedback!r}: expected 'symmetric'")
-    n_out, n_hidden = w_out.shape
-    scale = n_out / n_hidden if p.feedback_scale is None else p.feedback_scale
+    n_higher, n_lower = w_out.shape
+    if p.feedback_scale is not None:
+        scale = p.feedback_scale
+    elif p.feedback_rule == "higher_over_lower":
+        scale = n_higher / n_lower
+    elif p.feedback_rule == "lower_over_higher":
+        scale = n_lower / n_higher
+    else:
+        raise ValueError(
+            f"unknown feedback_rule {p.feedback_rule!r}: expected 'higher_over_lower' or 'lower_over_higher'"
+        )
     return scale * w_out.T
 
 

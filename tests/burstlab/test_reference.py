@@ -239,3 +239,54 @@ def test_with_setting_changes_one_nested_setting_and_leaves_the_original_alone()
 def test_with_setting_rejects_a_name_that_does_not_exist():
     with pytest.raises(AttributeError, match="no setting"):
         reference.with_setting(reference.RunConfig(), "learning.etta", 1e-5)
+
+
+# --- feedback rule and presets -----------------------------------------------------------------------------------
+
+
+def test_feedback_rule_chooses_which_way_the_layer_sizes_divide():
+    w_out = torch.randn(10, 100, generator=gen())  # 100 lower-order neurons, 10 higher-order
+    paper = reference.LearningParameters(feedback_rule="higher_over_lower")
+    thesis = reference.LearningParameters(feedback_rule="lower_over_higher")
+    torch.testing.assert_close(reference.feedback_weights(w_out, paper), 0.1 * w_out.T)
+    torch.testing.assert_close(reference.feedback_weights(w_out, thesis), 10.0 * w_out.T)
+    square = torch.randn(100, 100, generator=gen())
+    for p in (paper, thesis):  # equal layers: no scaling either way
+        torch.testing.assert_close(reference.feedback_weights(square, p), square.T)
+    fixed = thesis._replace(feedback_scale=0.5)  # an explicit scale overrides the rule
+    torch.testing.assert_close(reference.feedback_weights(w_out, fixed), 0.5 * w_out.T)
+    with pytest.raises(ValueError, match="unknown feedback_rule"):
+        reference.feedback_weights(w_out, paper._replace(feedback_rule="sideways"))
+
+
+def test_default_feedback_rule_is_the_papers_so_older_results_are_unchanged():
+    assert reference.LearningParameters().feedback_rule == "higher_over_lower"
+
+
+def test_presets_hold_the_values_recorded_in_the_replication_notes():
+    from burstlab import presets
+
+    tuned, thesis = presets.preset("tuned"), presets.preset("thesis")
+    assert (tuned.network.gain, tuned.learning.eta, tuned.encoder.normalization) == (
+        0.02,
+        1e-5,
+        "mean_clip",
+    )
+    assert (tuned.teaching.gamma_t, tuned.teaching.gamma_r) == (1e-3, 1e-5)
+    assert thesis.network.gain == 0.1
+    assert (
+        thesis.learning.feedback_rule == "lower_over_higher"
+        and thesis.learning.feedback_scale is None
+    )
+    assert thesis.learning.eta == pytest.approx(1e-6)  # 1e-8 per image at batch 100
+    assert (thesis.teaching.gamma_t, thesis.teaching.gamma_r) == (1e-2, 1e-4)
+    assert (thesis.encoder.normalization, thesis.encoder.rate_min, thesis.encoder.rate_max) == (
+        "mean",
+        0.0,
+        200.0,
+    )
+    assert thesis.encoder.target_mean == pytest.approx(100 / 784)
+    assert thesis.protocol.batch_size == tuned.protocol.batch_size == 100
+    json.dumps(reference.config_dict(thesis))  # still a saveable record
+    with pytest.raises(ValueError, match="unknown preset"):
+        presets.preset("guess")

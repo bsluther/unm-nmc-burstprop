@@ -27,11 +27,14 @@ class EncoderParameters(NamedTuple):
                       "none"       use the pixels as they are.
                       "mean_clip"  scale each image so its mean pixel intensity is target_mean, then cap pixels
                                    at 1. Our reading of §3.8 (replication notes §6).
+                      "mean"       scale each image so its mean pixel intensity is target_mean, with no cap.
+                                   What the thesis code does (replication notes §9): pixels can exceed 1, so
+                                   rates can exceed rate_max.
                     New cases get a new name, so old run configs keep their meaning.
-    target_mean:    the mean intensity every image is scaled to. Used by "mean_clip" only. The default is the
-                    mean over the MNIST training set, so a typical image is unchanged. Other datasets need
-                    their own value.
-    rate_min:       firing rate of a pixel of intensity 0, Hz (paper: 20).
+    target_mean:    the mean intensity every image is scaled to. Used by "mean_clip" and "mean". The default
+                    is the mean over the MNIST training set, so a typical image is unchanged. Other datasets
+                    need their own value. The thesis code uses 100 / 784 (pixels summing to 100).
+    rate_min:       firing rate of a pixel of intensity 0, Hz (paper: 20; thesis code: 0, so black is silent).
     rate_max:       firing rate of a pixel of intensity 1, Hz (paper: 200).
     """
 
@@ -48,7 +51,8 @@ DEFAULT_ENCODER_PARAMETERS = EncoderParameters()
 def normalize_images(images: Tensor, normalization: str, target_mean: float) -> Tensor:
     """Adjust each image's overall brightness. See EncoderParameters.normalization for the cases.
 
-    images: (batch, n_pixels), intensities in 0..1. Returns the same shape, still in 0..1.
+    images: (batch, n_pixels), intensities in 0..1. Returns the same shape, still in 0..1 except for "mean",
+    which can exceed 1.
 
     Why normalize at all: images differ a lot in how much "ink" they have. An MNIST "1" has about half the mean
     intensity of a "0". Without normalizing, a bright image drives the hidden layer harder than a dim one for
@@ -60,12 +64,14 @@ def normalize_images(images: Tensor, normalization: str, target_mean: float) -> 
     """
     if normalization == "none":
         return images
-    if normalization == "mean_clip":
-        mean = images.mean(dim=-1, keepdim=True).clamp(
-            min=1e-8
-        )  # an all-black image stays all black
-        return (images * (target_mean / mean)).clamp(max=1.0)
-    raise ValueError(f"unknown normalization {normalization!r}: expected 'none' or 'mean_clip'")
+    if normalization in ("mean_clip", "mean"):
+        # The clamp keeps an all-black image all black, instead of dividing by zero.
+        mean = images.mean(dim=-1, keepdim=True).clamp(min=1e-8)
+        scaled = images * (target_mean / mean)
+        return scaled.clamp(max=1.0) if normalization == "mean_clip" else scaled
+    raise ValueError(
+        f"unknown normalization {normalization!r}: expected 'none', 'mean_clip' or 'mean'"
+    )
 
 
 def pixels_to_rates(images: Tensor, p: EncoderParameters = DEFAULT_ENCODER_PARAMETERS) -> Tensor:

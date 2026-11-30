@@ -14,7 +14,8 @@ depth axis of Fig. 3A1, and network.hidden_sizes=100,200,400,800 the width axis 
 
 By default each setting is varied on its own around the baseline ("one at a time"): the example above is the
 baseline plus 4 runs. With --grid it's every combination: 4 runs. --seeds repeats every configuration.
---base changes the baseline itself, in the same key=value form.
+--base changes the baseline itself, in the same key=value form. --preset picks which named configuration the
+baseline starts from (presets.py): "tuned" is ours, "thesis" follows the thesis code.
 
 Output, under runs/sweeps/<name>/:
 
@@ -42,8 +43,8 @@ import time
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path
 
-from burstlab import layered, reference
-from burstlab.experiments.train_mnist import FAST_LEARNING, train
+from burstlab import presets, reference
+from burstlab.experiments.train_mnist import train
 
 
 def parse_value(text: str):
@@ -127,6 +128,12 @@ def main() -> None:
         "--base", type=parse_setting, action="append", default=[], metavar="NAME=VALUE"
     )
     parser.add_argument(
+        "--preset",
+        choices=sorted(presets.PRESETS),
+        default="tuned",
+        help="the baseline (presets.py)",
+    )
+    parser.add_argument(
         "--grid", action="store_true", help="every combination, not one setting at a time"
     )
     parser.add_argument(
@@ -136,7 +143,7 @@ def main() -> None:
     parser.add_argument("--out-dir", type=Path, default=Path("runs/sweeps"))
     args = parser.parse_args()
 
-    base = reference.RunConfig(network=layered.LayeredNetworkParameters(), learning=FAST_LEARNING)
+    base = presets.preset(args.preset)
     for name, texts in args.base:
         base = reference.with_setting(base, name, typed_values(base, name, texts)[0])
     vary = [(name, typed_values(base, name, texts)) for name, texts in args.vary]

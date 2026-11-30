@@ -130,3 +130,24 @@ def test_an_all_black_image_is_20_hz_everywhere():
 def test_an_unknown_normalization_name_is_an_error():
     with pytest.raises(ValueError, match="unknown normalization"):
         pixels_to_rates(torch.zeros(1, 4), EncoderParameters(normalization="meen_clip"))
+
+
+def test_mean_normalization_reaches_the_target_mean_exactly_and_does_not_clip():
+    images = torch.tensor(
+        [[0.0, 0.0, 0.0, 0.4]]
+    )  # mean 0.1, scaled by 3 -> 1.2: above 1, left alone
+    out = normalize_images(images, "mean", 0.3)
+    torch.testing.assert_close(out, torch.tensor([[0.0, 0.0, 0.0, 1.2]]))
+    torch.testing.assert_close(out.mean(), torch.tensor(0.3))
+
+
+def test_thesis_style_encoding_is_200_hz_times_intensity_with_pixels_summing_to_100():
+    """Replication notes §9: no 20 Hz floor, so black pixels are silent, and rates can exceed 200 Hz."""
+    p = EncoderParameters(normalization="mean", target_mean=100 / 784, rate_min=0.0)
+    images = torch.rand(8, 784, generator=gen(3)) ** 6
+    rates = pixels_to_rates(images, p)
+    torch.testing.assert_close(rates.sum(dim=1), torch.full((8,), 200.0 * 100), rtol=1e-4, atol=0)
+    assert pixels_to_rates(torch.zeros(1, 784), p).sum() == 0
+    thin = torch.zeros(1, 784)
+    thin[0, :50] = 1.0  # 50 white pixels: scaled by 2 to sum to 100, so they fire at 400 Hz
+    torch.testing.assert_close(pixels_to_rates(thin, p)[0, :50], torch.full((50,), 400.0))
