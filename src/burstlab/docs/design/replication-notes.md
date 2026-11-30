@@ -397,4 +397,8 @@ Test accuracy after 10 epochs, batch 100 (`runs/sweeps/unsigned2_tuned`, `unsign
   the two-layer network is steady and reaches 96.2% after 40 epochs (`runs/sweeps/depth_stability`; with
   $\gamma_T = 10^{-3}$ it is also steady but lower, 94.6%). `presets.signed_deep` now uses $3 \times 10^{-6}$, and
   the production depth runs were restarted as `runs/sweeps/fig3_signed_depth2`.
+- **Measured: damping the feedback between hidden layers does not rescue the unsigned model at depth**
+  (`runs/sweeps/unsigned_depth_tune`, `presets.unsigned_thesis`, 30 epochs, one seed). With two hidden layers,
+  a scale of 0.3 gives 91.6%, 0.1 gives 76.8% and 0.03 gives 65.4% (undamped: about 88–92%). With four hidden
+  layers all three stay at chance (11–12%) with the first layer near 1 Hz.
 
