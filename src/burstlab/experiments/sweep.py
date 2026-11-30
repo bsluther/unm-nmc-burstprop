@@ -13,7 +13,7 @@ Layer sizes are written with an x: --vary network.hidden_sizes=100,100x100,100x1
 depth axis of Fig. 3A1, and network.hidden_sizes=100,200,400,800 the width axis of Fig. 3A2.
 
 By default each setting is varied on its own around the baseline ("one at a time"): the example above is the
-baseline plus 4 runs. With --grid it's every combination: 4 runs. --seeds repeats every configuration.
+baseline plus 4 runs. With --grid it's every combination: 4 runs. --seeds repeats every configuration (--first-seed 3 --seeds 2 runs seeds 3 and 4, for a second machine).
 --base changes the baseline itself, in the same key=value form. --preset picks which named configuration the
 baseline starts from (presets.py): "tuned" is ours, "thesis" follows the thesis code.
 
@@ -139,6 +139,12 @@ def main() -> None:
     parser.add_argument(
         "--seeds", type=int, default=1, help="random initializations per configuration"
     )
+    parser.add_argument(
+        "--first-seed",
+        type=int,
+        default=0,
+        help="number of the first seed, to split seeds across machines",
+    )
     parser.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 2) - 2))
     parser.add_argument("--out-dir", type=Path, default=Path("runs/sweeps"))
     args = parser.parse_args()
@@ -154,7 +160,7 @@ def main() -> None:
         cfg = base
         for name, value in settings.items():
             cfg = reference.with_setting(cfg, name, value)
-        for seed in range(args.seeds):
+        for seed in range(args.first_seed, args.first_seed + args.seeds):
             run_dir = sweep_dir / variant_name(settings) / f"seed{seed}"
             labels[run_dir] = (settings, seed)
             if not (run_dir / "done").exists():
