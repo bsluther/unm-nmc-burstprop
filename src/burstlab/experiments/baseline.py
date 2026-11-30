@@ -64,7 +64,10 @@ Every run writes a directory (architecture §11), the same layout as train_mnist
         done            written last, so an interrupted run can be told from a finished one
 
 A run whose directory already has `done` and the same settings is skipped, so an interrupted sweep
-restarts where it stopped, and A1 and A3 share their 4x100 runs. The sweep modes then write
+restarts where it stopped, and A1 and A3 share their 4x100 runs. A run that was interrupted part-way
+carries on from its last finished epoch: after every epoch it writes `checkpoint.pt` (weights,
+optimizer state, random generators, metrics so far), and the same command picks it up. The result is
+the same as an uninterrupted run. The sweep modes then write
 
     <out-dir>/<mode>.json   per configuration: each seed's final and best test error and its
                             learning curve, and the mean, SEM and standard deviation across seeds
@@ -93,6 +96,9 @@ Run (from the repo root):
     uv run python -m burstlab.experiments.baseline --mode a1 --seeds 10 --jobs 10
     uv run python -m burstlab.experiments.baseline --mode a2 --seeds 10 --jobs 10
     uv run python -m burstlab.experiments.baseline --mode a3 --seeds 10 --jobs 10
+
+    # all seven networks of the three panels in one resumable sweep, 3 seeds, then the three panels
+    uv run python -m burstlab.experiments.baseline --mode all --seeds 3 --jobs 10 --device cpu
 
     # replot what has finished, without training
     uv run python -m burstlab.experiments.baseline --mode a1 --plot-only
@@ -400,8 +406,18 @@ def train(
     for cfg, run_dir in zip(cfgs, run_dirs):
         run_dir.mkdir(parents=True, exist_ok=True)
         (run_dir / "done").unlink(missing_ok=True)
+    # A checkpoint from an interrupted run of exactly these settings and seeds (see save_checkpoint).
+    checkpoint_path = run_dirs[0] / "checkpoint.pt"
+    signature = json.loads(json.dumps([config_dict(c) for c in cfgs]))
+    checkpoint = None
+    if checkpoint_path.exists():
+        saved = torch.load(checkpoint_path, weights_only=False)
+        if saved["signature"] == signature:
+            checkpoint = saved
+    for cfg, run_dir in zip(cfgs, run_dirs):
         (run_dir / "config.json").write_text(json.dumps(config_dict(cfg), indent=2))
-        (run_dir / "metrics.jsonl").unlink(missing_ok=True)
+        if checkpoint is None:
+            (run_dir / "metrics.jsonl").unlink(missing_ok=True)
 
     torch.manual_seed(base.seed)
     # One generator per seed draws the initial weights. On the CPU the same generator then draws
@@ -445,8 +461,55 @@ def train(
                     flush=True,
                 )
 
-    log(0, [{} for _ in cfgs])
-    for epoch in range(1, base.epochs + 1):
+    def save_checkpoint(epoch: int) -> None:
+        """Everything needed to carry on from the end of this epoch as if nothing had happened: weights,
+        optimizer state, every random generator, and the metrics so far. Written to a temporary file
+        first, so an interruption while saving can't leave a broken checkpoint."""
+        state = {
+            "signature": signature,
+            "epoch": epoch,
+            "model": model.state_dict(),
+            "optimizer": optimizer.state_dict(),
+            "weight_gens": [g.get_state() for g in weight_gens],
+            "spike_gens": [g.get_state() for g in spike_gens],
+            "loader_gens": [
+                None if getattr(ld, "generator", None) is None else ld.generator.get_state()
+                for ld in train_loaders
+            ],
+            "torch_rng": torch.get_rng_state(),
+            "rows": all_rows,
+        }
+        temporary = checkpoint_path.with_suffix(".tmp")
+        torch.save(state, temporary)
+        temporary.replace(checkpoint_path)
+
+    first_epoch = 1
+    if checkpoint is None:
+        log(0, [{} for _ in cfgs])
+    else:
+        model.load_state_dict(checkpoint["model"])
+        optimizer.load_state_dict(checkpoint["optimizer"])
+        for g, state in zip(weight_gens, checkpoint["weight_gens"]):
+            g.set_state(state)
+        for g, state in zip(spike_gens, checkpoint["spike_gens"]):
+            g.set_state(state)
+        for ld, state in zip(train_loaders, checkpoint["loader_gens"]):
+            if state is not None:
+                ld.generator.set_state(state)
+        torch.set_rng_state(checkpoint["torch_rng"])
+        all_rows = checkpoint["rows"]
+        for rows, run_dir in zip(
+            all_rows, run_dirs
+        ):  # the metrics file exactly as of the checkpoint
+            (run_dir / "metrics.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+        first_epoch = checkpoint["epoch"] + 1
+        t0 = time.time() - all_rows[0][-1]["seconds"]  # keep the seconds column cumulative
+        if verbose:
+            print(
+                f"[{name}] resuming after epoch {checkpoint['epoch']} from {checkpoint_path}",
+                flush=True,
+            )
+    for epoch in range(first_epoch, base.epochs + 1):
         total_loss = torch.zeros(len(cfgs), device=device)
         correct = torch.zeros(len(cfgs), device=device)
         seen = 0
@@ -480,8 +543,10 @@ def train(
             torch.save(
                 {"weights": [w[s].detach().cpu() for w in model.weights]}, run_dir / "final.pt"
             )
+        save_checkpoint(epoch)
     for run_dir in run_dirs:
         (run_dir / "done").write_text("")
+    checkpoint_path.unlink(missing_ok=True)  # finished: the checkpoint has done its job
     return all_rows
 
 
@@ -492,6 +557,9 @@ SWEEPS = {
     "a2": ([(w,) for w in (100, 200, 400, 800)], "hidden neurons (1 hidden layer)", lambda h: h[0]),
     "a3": ([(100, 100, 100, 100)], "epoch", None),
 }
+# "all": every network of the three panels, each once (A1 and A2 share the 100-neuron network, and A3's
+# network is A1's deepest). It trains them in one go and then writes all three panels.
+ALL_NETWORKS = [(100,) * d for d in (1, 2, 3, 4)] + [(w,) for w in (200, 400, 800)]
 
 
 def run_dir_for(out_dir: Path, cfg: BaselineConfig) -> Path:
@@ -640,7 +708,7 @@ def plot(result: dict, metric: str, out: Path) -> None:
 
 def sweep(mode: str, base: BaselineConfig, args: argparse.Namespace) -> None:
     """Train every missing run of a Fig. 3 panel, then write <mode>.json and <mode>.png."""
-    configs, _, _ = SWEEPS[mode]
+    configs = ALL_NETWORKS if mode == "all" else SWEEPS[mode][0]
     seeds = list(range(args.seed, args.seed + args.seeds))
     out_dir = args.out_dir
     # Missing runs, grouped so that up to --stack-seeds seeds of one network train together.
@@ -661,6 +729,14 @@ def sweep(mode: str, base: BaselineConfig, args: argparse.Namespace) -> None:
         f"group(s) of up to {args.stack_seeds} seeds on {describe_device(args.device)}"
     )
 
+    # Lowest seed first, and within a seed the largest network first: a complete set of networks for
+    # one seed finishes before the next seed's, and the slow runs don't all queue up at the end.
+    def weights_in(cfg: BaselineConfig) -> int:
+        sizes = (784, *cfg.hidden_sizes, 10)
+        return sum(a * b for a, b in itertools.pairwise(sizes))
+
+    jobs.sort(key=lambda job: (job[0][0].seed, -weights_in(job[0][0])))
+
     if jobs and not args.plot_only:
         mnist_loaders(1)  # download once here, before workers race for it
         if args.jobs > 1:
@@ -674,6 +750,10 @@ def sweep(mode: str, base: BaselineConfig, args: argparse.Namespace) -> None:
             for job in jobs:
                 run_job(job)
 
+    if mode == "all":  # everything is trained (or --plot-only): now write each panel
+        for panel in ("a1", "a2", "a3"):
+            sweep(panel, base, args)
+        return
     result = collect(mode, base, seeds, out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / f"{mode}.json").write_text(json.dumps(result, indent=2))
@@ -696,9 +776,10 @@ def main() -> None:
     )
     parser.add_argument(
         "--mode",
-        choices=["single", "a1", "a2", "a3"],
+        choices=["single", "a1", "a2", "a3", "all"],
         default="single",
-        help="single: one run of --depth x --width (or --hidden). a1/a2/a3: a Fig. 3 panel",
+        help="single: one run of --depth x --width (or --hidden). a1/a2/a3: a Fig. 3 panel. "
+        "all: the seven networks of the three panels, then all three panels",
     )
     parser.add_argument("--depth", type=int, default=1, help="hidden layers (single mode)")
     parser.add_argument(
