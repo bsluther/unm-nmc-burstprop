@@ -66,12 +66,13 @@ def signed_deep() -> reference.RunConfig:
     `tuned`, changed so that deep networks stay active: larger initial weights (gain 0.04), a hidden target of
     80 Hz (the regulariser sets the rate while a neuron is active, so the mean ends up well below the target),
     feedback at full strength into the top hidden layer but damped to 0.3 between hidden layers (bursts
-    multiply on the way down), and a teaching signal three times the paper's.
+    multiply on the way down), a teaching signal three times the paper's, and a learning rate of 3e-6. At
+    `tuned`'s 1e-5 a two-layer network peaks near epoch 8 and then declines over a 100-epoch run.
     """
     base = tuned()
     return base._replace(
         network=base.network._replace(gain=0.04),
-        learning=base.learning._replace(feedback_scale=1.0, feedback_scale_hidden=0.3),
+        learning=base.learning._replace(eta=3e-6, feedback_scale=1.0, feedback_scale_hidden=0.3),
         teaching=base.teaching._replace(gamma_t=3e-3, rate_hidden=80.0),
     )
 

@@ -302,7 +302,7 @@ def test_best_setting_presets():
         80.0,
     )
     assert (deep.learning.feedback_scale, deep.learning.feedback_scale_hidden) == (1.0, 0.3)
-    assert (deep.teaching.gamma_t, deep.learning.eta) == (3e-3, 1e-5)
+    assert (deep.teaching.gamma_t, deep.learning.eta) == (3e-3, 3e-6)
     unsigned = presets.preset("unsigned_thesis")
     assert (unsigned.learning.model, unsigned.learning.unsigned_feedback) == (
         "unsigned",

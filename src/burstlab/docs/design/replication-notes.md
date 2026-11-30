@@ -390,4 +390,11 @@ Test accuracy after 10 epochs, batch 100 (`runs/sweeps/unsigned2_tuned`, `unsign
   slightly with width, and degrades with depth to chance at four layers (paper: 64%).
 - **Production runs for Fig. 3A** use these three columns: `experiments/run_fig3.sh`, drawn by
   `experiments/fig3a.py`.
+- **Measured: `signed_deep` needed a lower learning rate for long runs.** In the first production pass
+  (`runs/sweeps/fig3_signed_depth`, $\eta = 10^{-5}$, seed 0, 100 epochs) the two-layer network peaked at 94.1%
+  near epoch 8 and ended at 76.2%, with its top hidden layer drifting up to about 120 Hz; three layers ended at
+  90.5% after peaking at 94.1%. The 10-epoch validation above was too short to show this. At $\eta = 3 \times 10^{-6}$
+  the two-layer network is steady and reaches 96.2% after 40 epochs (`runs/sweeps/depth_stability`; with
+  $\gamma_T = 10^{-3}$ it is also steady but lower, 94.6%). `presets.signed_deep` now uses $3 \times 10^{-6}$, and
+  the production depth runs were restarted as `runs/sweeps/fig3_signed_depth2`.
 

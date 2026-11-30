@@ -23,8 +23,8 @@ shown from the paper only: we have not run it.
 
 Run:
 
-    uv run python -m burstlab.experiments.fig3a runs/sweeps/fig3_signed_depth runs/sweeps/fig3_signed_width \\
-        runs/sweeps/fig3_unsigned --depth fig3_signed_depth fig3_unsigned --width fig3_signed_width fig3_unsigned
+    uv run python -m burstlab.experiments.fig3a runs/sweeps/fig3_signed_depth2 runs/sweeps/fig3_signed_width \\
+        runs/sweeps/fig3_unsigned --depth fig3_signed_depth2 fig3_unsigned --width fig3_signed_width fig3_unsigned
     # writes runs/fig3a.png and runs/fig3a_summary.csv
 
 --depth and --width say which directories feed which panel. They are needed because our signed model uses one
