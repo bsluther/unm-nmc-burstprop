@@ -11,7 +11,6 @@ wheels/
 
 # Datasets and run outputs
 data/
-runs/
 
 # macOS
 .DS_Store
