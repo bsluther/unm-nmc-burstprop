@@ -371,3 +371,23 @@ Test accuracy after 10 epochs, batch 100 (`runs/sweeps/unsigned2_tuned`, `unsign
 - **Signed model, shallower networks with the deep setting** (gain 0.04, target 80 Hz, feedback 1.0,
   $\gamma_T = 10^{-3}$): 94.0% with one hidden layer, 91.9% with two, 88.2% with three. So accuracy falls with
   depth, as in the paper, but faster (paper: 97.2% at one layer, 95.9% at four, after 100 epochs).
+- **Both presets on all seven shapes of Fig. 3A** (`runs/sweeps/validate_signed`, `validate_unsigned`,
+  `width_tune_*`), test accuracy after 10 epochs, one seed:
+
+  | Hidden layers | Signed, `signed_deep` | Signed, `thesis` | Unsigned, `unsigned_thesis` |
+  |---|---|---|---|
+  | 100 | 94.6% | 94.0% | 92.8% |
+  | 100 $\times$ 2 | 93.8% | | 91.5% |
+  | 100 $\times$ 3 | 93.2% | | 74.0% |
+  | 100 $\times$ 4 | 89.9% | 16–18% | 9.7% |
+  | 200 | 92.7% | 94.3% | 93.9% |
+  | 400 | 89.4% (unstable) | 95.4% | 94.2% |
+  | 800 | 54.3% (unstable) | 95.5% | 93.0% |
+
+  The signed model needs different settings on the two axes: `signed_deep` for depth, where `thesis` fails, and
+  `thesis` for width, where `signed_deep` swings by tens of points between epochs (a lower learning rate,
+  $3 \times 10^{-6}$, steadies it at 400 but not fully at 800). The unsigned model is steady and improves
+  slightly with width, and degrades with depth to chance at four layers (paper: 64%).
+- **Production runs for Fig. 3A** use these three columns: `experiments/run_fig3.sh`, drawn by
+  `experiments/fig3a.py`.
+
