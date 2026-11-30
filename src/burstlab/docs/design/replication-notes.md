@@ -341,3 +341,33 @@ alignment, 1,000 samples per epoch), so it may not be the exact code behind the 
   rate model and BurstCCN (Greedy et al.) use sigmoid units with biases, which cannot go silent, and BurstCCN's
   deep results are rate-based. Only Stuck trains deep spiking Burstprop.
 
+## 10. Best settings so far
+
+Test accuracy after 10 epochs, batch 100 (`runs/sweeps/unsigned2_tuned`, `unsigned2_thesis`, `depthcheck`,
+`deep3`). One seed unless noted.
+
+- **Unsigned model: the thesis code's baseline-subtracted feedback is what makes it work.** One hidden layer,
+  `presets.thesis` with the unsigned model:
+
+  | Feedback sent down | Test accuracy |
+  |---|---|
+  | $B_j$ (eq. 7) | 14.0% |
+  | $B_j - B_P S_j$ (thesis code) | 92.8% |
+
+  Under `presets.tuned` the unsigned model still fails (39% at best, network nearly silent). This is now
+  `presets.unsigned_thesis`. It also means the noise argument of §2 was incomplete: with the baseline removed
+  and the thesis scales, sampling noise does not prevent learning.
+- **Signed model, four hidden layers:** damping the feedback between hidden layers and strengthening the
+  teacher helps. With gain 0.04, hidden target 80 Hz and feedback scale 1.0 into the top hidden layer:
+
+  | Feedback scale between hidden layers | $\gamma_T$ | Test accuracy (2 seeds) |
+  |---|---|---|
+  | 0.3 | $3 \times 10^{-3}$ | 91.7%, 89.9% |
+  | 1.0 | $10^{-3}$ | 85.8%, 75.4% |
+  | 0.3 | $10^{-3}$ | 78.2%, 77.8% |
+  | 1.0 | $3 \times 10^{-3}$ | 48.6%, 22.3% |
+
+  A hidden target of 120 Hz was no better than 80 Hz. The best row is `presets.signed_deep`.
+- **Signed model, shallower networks with the deep setting** (gain 0.04, target 80 Hz, feedback 1.0,
+  $\gamma_T = 10^{-3}$): 94.0% with one hidden layer, 91.9% with two, 88.2% with three. So accuracy falls with
+  depth, as in the paper, but faster (paper: 97.2% at one layer, 95.9% at four, after 100 epochs).

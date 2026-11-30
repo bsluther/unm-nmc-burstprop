@@ -290,3 +290,22 @@ def test_presets_hold_the_values_recorded_in_the_replication_notes():
     json.dumps(reference.config_dict(thesis))  # still a saveable record
     with pytest.raises(ValueError, match="unknown preset"):
         presets.preset("guess")
+
+
+def test_best_setting_presets():
+    from burstlab import presets
+
+    deep = presets.preset("signed_deep")
+    assert (deep.learning.model, deep.network.gain, deep.teaching.rate_hidden) == (
+        "signed",
+        0.04,
+        80.0,
+    )
+    assert (deep.learning.feedback_scale, deep.learning.feedback_scale_hidden) == (1.0, 0.3)
+    assert (deep.teaching.gamma_t, deep.learning.eta) == (3e-3, 1e-5)
+    unsigned = presets.preset("unsigned_thesis")
+    assert (unsigned.learning.model, unsigned.learning.unsigned_feedback) == (
+        "unsigned",
+        "bursts_minus_baseline",
+    )
+    assert unsigned.network == presets.preset("thesis").network

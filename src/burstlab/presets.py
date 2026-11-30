@@ -14,7 +14,10 @@ RunConfig it used, so a preset's name never has to be trusted later.
               by lower / higher layer size, teaching and regularising signals ten times stronger, a learning
               rate ten times smaller, and input rates of 200 Hz x intensity with no floor.
 
-Both use batches of 100 (architecture §4), which neither source does: they present one image at a time.
+    "signed_deep"      `tuned`, adjusted so the signed model trains at every depth we have tried.
+    "unsigned_thesis"  `thesis`, with the unsigned model and the thesis code's baseline-subtracted feedback.
+
+All use batches of 100 (architecture §4), which neither source does: they present one image at a time.
 """
 
 from burstlab import reference
@@ -57,7 +60,37 @@ def thesis() -> reference.RunConfig:
     )
 
 
-PRESETS = {"tuned": tuned, "thesis": thesis}
+def signed_deep() -> reference.RunConfig:
+    """Our best setting for the signed model at every depth so far (replication notes §10).
+
+    `tuned`, changed so that deep networks stay active: larger initial weights (gain 0.04), a hidden target of
+    80 Hz (the regulariser sets the rate while a neuron is active, so the mean ends up well below the target),
+    feedback at full strength into the top hidden layer but damped to 0.3 between hidden layers (bursts
+    multiply on the way down), and a teaching signal three times the paper's.
+    """
+    base = tuned()
+    return base._replace(
+        network=base.network._replace(gain=0.04),
+        learning=base.learning._replace(feedback_scale=1.0, feedback_scale_hidden=0.3),
+        teaching=base.teaching._replace(gamma_t=3e-3, rate_hidden=80.0),
+    )
+
+
+def unsigned_thesis() -> reference.RunConfig:
+    """Our best setting for the unsigned model so far (replication notes §10): the thesis conventions, with the
+    thesis code's baseline-subtracted feedback. Under `tuned` the unsigned model does not learn."""
+    base = thesis()
+    return base._replace(
+        learning=base.learning._replace(model="unsigned", unsigned_feedback="bursts_minus_baseline")
+    )
+
+
+PRESETS = {
+    "tuned": tuned,
+    "thesis": thesis,
+    "signed_deep": signed_deep,
+    "unsigned_thesis": unsigned_thesis,
+}
 
 
 def preset(name: str) -> reference.RunConfig:
