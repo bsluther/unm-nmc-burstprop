@@ -39,6 +39,7 @@ from pathlib import Path
 
 import matplotlib.pyplot as plt
 import pandas as pd
+from matplotlib.ticker import FuncFormatter, LogLocator, NullFormatter
 
 # Test accuracy (%) stated in the paper's text, §4.1: {algorithm: {hidden layers of 100: accuracy}}.
 PAPER = {
@@ -198,7 +199,12 @@ def main() -> None:
             continue
         curves = curves.dropna(axis=1)  # epochs every seed has reached
         mean, std = curves.mean(), curves.std().fillna(0)
-        ax.plot(mean.index, mean, color=COLORS[model], label=f"{model} (ours, {len(curves)} seeds)")
+        ax.plot(
+            mean.index,
+            mean,
+            color=COLORS[model],
+            label=f"{model} (ours, {len(curves)} seed{'s' if len(curves) > 1 else ''})",
+        )
         ax.fill_between(mean.index, mean - std, mean + std, color=COLORS[model], alpha=0.2, lw=0)
     for name, values in PAPER.items():
         ax.axhline(100 - values[4], color=COLORS[name], ls=":", label=f"{name} (paper, final)")
@@ -208,6 +214,10 @@ def main() -> None:
     ax.set_title("A3  learning curves, 4 hidden layers of 100")
 
     for ax in axes:
+        # Plain numbers at 1, 2, 5, 10, 20, 50, ... so that a panel spanning less than a decade still has labels.
+        ax.yaxis.set_major_locator(LogLocator(base=10, subs=(1.0, 2.0, 5.0)))
+        ax.yaxis.set_major_formatter(FuncFormatter(lambda value, _: f"{value:g}"))
+        ax.yaxis.set_minor_formatter(NullFormatter())
         ax.grid(True, which="both", alpha=0.25)
         ax.legend(fontsize=8)
     fig.tight_layout()
