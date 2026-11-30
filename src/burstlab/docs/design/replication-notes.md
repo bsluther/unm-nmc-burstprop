@@ -269,6 +269,31 @@ alignment, 1,000 samples per epoch), so it may not be the exact code behind the 
   far from it) and for §8: with weights five times larger, neurons are driven by fluctuations, fire on every
   image, and a small common shift in the weights can't silence them, while feedback about 500 times stronger
   than ours at "paper" scale dwarfs the regulariser in every layer.
+- **[thesis code] Sign convention (L223, L271, L276):** the signals are $2\gamma(\hat{E} - \bar{E})$ and the weight
+  update is $+\eta \times$ trace $\times$ bursts. That is "bursts potentiate", our convention (§1), not the
+  paper's printed equations.
+- **[thesis code] Unsigned feedback subtracts the baseline (L235, L254):** the hidden dendrites receive
+  $(B_j - B_P S_j)$ through the feedback weights, not $B_j$ as in eq. 7. This removes the baseline leak of §2.
+  Ours follows eq. 7 and does not subtract it yet.
+- **[thesis code] Order within a step (L215–271):** layers are updated bottom-up, each hidden layer's dendrite
+  gets the previous step's bursts from the layer above plus its regulariser, and the teaching signal comes
+  from the output rate as it stood after the previous step. This matches `layered.run_training`. The signed
+  model resets $\tilde{V}_d$ on a burst (L69); the threshold test is strict ($>$).
+- **Measured (`presets.thesis`, batch 100, 10 epochs, 2 seeds; `runs/sweeps/thesis1`):** with one hidden layer
+  the thesis conventions reach 94.0% and 93.4% and are still climbing by about 0.3 points per epoch (our tuned
+  setting: 94.8% at 10 epochs). At ten times the learning rate training is unstable. With four hidden layers
+  they do **not** train: accuracy 16–18%, and the first hidden layer falls from 176 Hz to 1 Hz with 95% of its
+  neurons silent on a given image. So the thesis conventions alone don't explain the paper's deep results in
+  our setup. Remaining differences: we average over batches of 100 where the code presents one image at a
+  time, and the printed configuration is not a deep one.
+- **Measured: batching is not the cause (`runs/sweeps/thesis_online_b1`, `thesis_online_b100`).** A four-layer
+  network under `presets.thesis`, trained one image at a time ($\eta = 10^{-8}$) and in batches of 100
+  ($\eta = 10^{-6}$), 2 seeds, 30,000 images: the layer rates agree to within 1 Hz at every checkpoint (for example
+  3, 21, 8, 19, 7 Hz against 3, 21, 8, 20, 7 Hz), and both stay at chance. So batch 100 at a matched
+  per-image learning rate reproduces online training here, and the four-layer failure is the same either way.
+- **Open:** whether the thesis listing itself trains four layers with its printed settings. Running a
+  transcription of the listing would separate "their deep runs used other settings" from "our code differs
+  from theirs somewhere we haven't found".
 - **Related work (from the papers and Payeur's code):** Payeur's spiking model rescues silent neurons
   explicitly: on each presynaptic spike, a weight is potentiated if the postsynaptic rate estimate is below
   2 Hz (`spikingburstprop/src/AdaptiveEBCPConnection.cpp`), and every compartment gets private noise. His
