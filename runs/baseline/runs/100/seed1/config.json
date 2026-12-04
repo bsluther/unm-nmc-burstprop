@@ -1,0 +1,25 @@
+{
+  "hidden_sizes": [
+    100
+  ],
+  "epochs": 100,
+  "lr": 0.0002,
+  "batch_size": 100,
+  "surrogate": "sigmoid",
+  "slope": 5.0,
+  "input_scale": "norse",
+  "gain": 20.0,
+  "train_limit": null,
+  "test_limit": null,
+  "seed": 1,
+  "dt": 0.001,
+  "n_steps": 100,
+  "encoder": {
+    "normalization": "mean_clip",
+    "target_mean": 0.1307,
+    "rate_min": 20.0,
+    "rate_max": 200.0
+  },
+  "loss": "cross_entropy(output spike counts)",
+  "optimizer": "adam"
+}

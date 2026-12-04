@@ -2,7 +2,7 @@
   "hidden_sizes": [
     100
   ],
-  "epochs": 200,
+  "epochs": 100,
   "lr": 0.0002,
   "batch_size": 100,
   "surrogate": "sigmoid",
