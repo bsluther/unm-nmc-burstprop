@@ -155,7 +155,7 @@ Leftovers that are not results:
 
 - `runs/sweeps/fig3_signed_width/network.hidden_sizes=800/seed3/` and
   `runs/sweeps/fig3_unsigned/network.hidden_sizes=800/seed3/`: cancelled at epochs 86 and 87 of 100. They
-  have no `done` file, so `fig3a.py` ignores them. Not in git.
+  have no `done` file, so `fig3a.py` ignores them. They are in git as a record of how far they got.
 - `runs/sweeps/fig3_signed_depth/`: the first signed depth attempt at $\eta = 10^{-5}$, kept as evidence of
   the late decline (section 6, item 9). Do not plot it.
 - A second copy of the BPTT run was started on Brian's laptop with 200 epochs and stopped once Dan's had
@@ -165,7 +165,8 @@ Leftovers that are not results:
 
 ## 6. Exploratory sweeps: what each was for and what it found
 
-All under `runs/sweeps/`. Each folder has a `summary.csv`. Accuracies are after the last epoch; where two
+All under `runs/sweeps/`. Each folder has a `summary.csv`. (In the three final `fig3_*` folders of section 5
+that file covers only the last launcher pass, one seed. Use `runs/fig3a_summary.csv` for those.) Accuracies are after the last epoch; where two
 values are given they are two seeds. These are in the order they were run.
 
 | # | Folder | Question | Setup | Result |
@@ -237,8 +238,6 @@ Repository state on 3 December 2026:
   Dan's results were made with the version before it.
 - `experiments/fig3a.py` does not read the baseline results. Its BPTT marks are the paper's two stated
   values.
-- Uncommitted when this was written: this file, edits to `status-2026-11-29.md`, the partial run folders
-  listed in section 5, and the `summary.csv` files of the four `fig3_*` sweeps.
 
 ## 9. Code written this round
 
