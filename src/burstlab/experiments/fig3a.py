@@ -27,6 +27,11 @@ Run:
         runs/sweeps/fig3_unsigned --depth fig3_signed_depth2 fig3_unsigned --width fig3_signed_width fig3_unsigned
     # writes runs/fig3a.png and runs/fig3a_summary.csv
 
+Add --paper-out runs/fig3_paper.pdf to also write the version for the paper (a .pdf and a .png): grouped bars
+on linear axes in the layout of Stuck 2025's Fig. 3A, our two Burstprop models as bars and Stuck 2025's stated
+values as diamonds in the same colours (red for its BPTT). It shows no backprop-through-time results of ours (Dan's baseline in runs/baseline had
+100 epochs against Stuck's 200); BPTT appears only as Stuck's two stated values.
+
 --depth and --width say which directories feed which panel. They are needed because our signed model uses one
 setting for the depth panel and another for the width panel (replication notes §10), and both include the
 network with one hidden layer of 100.
@@ -39,6 +44,7 @@ from pathlib import Path
 
 import matplotlib.pyplot as plt
 import pandas as pd
+from matplotlib.legend_handler import HandlerTuple
 from matplotlib.ticker import FuncFormatter, LogLocator, NullFormatter
 
 # Test accuracy (%) stated in the paper's text, §4.1: {algorithm: {hidden layers of 100: accuracy}}.
@@ -114,6 +120,116 @@ def panel(
     ax.set_xticks(x_values, [str(x) for x in x_values])
 
 
+PAPER_COLORS = {"signed": "#ECC23F", "unsigned": "#DC883C", "BPTT": "#D9534F"}
+PAPER_LABELS = {"signed": "Signed Burstprop", "unsigned": "Unsigned Burstprop"}
+REFERENCE = "Stuck 2025"
+
+
+def _reference_mark(ax, x: float, error: float, name: str, **kwargs) -> None:
+    """A diamond at one of Stuck 2025's stated values, in the colour of its algorithm."""
+    ax.plot([x], [error], marker="D", ms=4, ls="", mfc=PAPER_COLORS[name], mec="black", mew=0.7, zorder=5,
+            **kwargs)  # fmt: skip
+
+
+def _reference_legend(ax, bptt: bool = True, **kwargs) -> None:
+    """Legend entries for the bars already drawn, plus one entry showing the diamonds side by side."""
+    handles, labels = ax.get_legend_handles_labels()
+    names = ("signed", "unsigned", "BPTT") if bptt else ("signed", "unsigned")
+    diamonds = tuple(
+        plt.Line2D([], [], marker="D", ms=3.5, ls="", mfc=PAPER_COLORS[n], mec="black", mew=0.7) for n in names
+    )
+    ax.legend(
+        [*handles, diamonds],
+        [*labels, REFERENCE + (" (red: BPTT)" if bptt else "")],
+        handler_map={tuple: HandlerTuple(ndivide=None, pad=0.1)},
+        **kwargs,
+    )
+
+
+def _bars(ax, table: pd.DataFrame, shapes: list[tuple[int, ...]], tick_labels: list[str]) -> dict:
+    """Grouped bars of test error (a fraction), mean and standard error over seeds. Returns each slot's x."""
+    width = 0.26
+    offsets = {"signed": -width, "unsigned": 0.0, "BPTT": width}
+    for model in ("signed", "unsigned"):
+        rows = table[table["model"] == model].set_index("hidden")
+        have = [(i, rows.loc[[s]].iloc[0]) for i, s in enumerate(shapes) if s in rows.index]
+        ax.bar(
+            [i + offsets[model] for i, _ in have],
+            [r["final_error"] / 100 for _, r in have],
+            width,
+            yerr=[r["final_sem"] / 100 for _, r in have],
+            color=PAPER_COLORS[model],
+            edgecolor="white",
+            linewidth=0.4,
+            error_kw={"elinewidth": 0.7, "capsize": 1.8, "capthick": 0.7, "ecolor": "0.2"},
+            label=PAPER_LABELS[model],
+        )
+    ax.set_xticks(range(len(shapes)), tick_labels)
+    ax.set_ylabel("Classification Error")
+    ax.set_ylim(bottom=0)
+    return offsets
+
+
+def paper_figure(
+    runs: pd.DataFrame, table: pd.DataFrame, depth_names: list[str], width_names: list[str], out: Path
+) -> None:
+    """The figure for the paper, in the layout of Stuck 2025's Fig. 3A. Writes out as .pdf and .png."""
+    style = {
+        "font.size": 8, "axes.labelsize": 8, "xtick.labelsize": 7.5, "ytick.labelsize": 7.5,
+        "legend.fontsize": 6, "axes.spines.top": False, "axes.spines.right": False,
+        "axes.linewidth": 0.6, "pdf.fonttype": 42, "ps.fonttype": 42,
+    }  # fmt: skip
+    with plt.rc_context(style):
+        fig, axes = plt.subplots(1, 3, figsize=(7.2, 2.5))
+        legend = {"frameon": True, "framealpha": 1.0, "edgecolor": "0.8", "borderpad": 0.35,
+                  "handlelength": 2.4, "labelspacing": 0.25, "handletextpad": 0.5}  # fmt: skip
+
+        depths = [1, 2, 3, 4]
+        ax = axes[0]
+        offsets = _bars(ax, table[table["sweep"].isin(depth_names)], [(100,) * d for d in depths],
+                        [str(d) for d in depths])  # fmt: skip
+        for name, values in PAPER.items():  # Stuck 2025's text states depth 1 and depth 4 only
+            for depth, accuracy in values.items():
+                _reference_mark(ax, depth - 1 + offsets[name], 1 - accuracy / 100, name)
+        ax.set_xlabel("Number of Hidden Layers")
+        ax.set_ylim(0, 0.9)  # room for the legend above the three-layer bar
+        _reference_legend(ax, loc="upper left", **legend)
+
+        widths = [100, 200, 400, 800]
+        ax = axes[1]
+        offsets = _bars(ax, table[table["sweep"].isin(width_names)], [(w,) for w in widths],
+                        [str(w) for w in widths])  # fmt: skip
+        for name, values in PAPER.items():  # and width 100 only
+            _reference_mark(ax, offsets[name], 1 - values[1] / 100, name)
+        ax.set_xlabel("Layer Width")
+        _reference_legend(ax, loc="lower left", **legend)
+
+        ax = axes[2]
+        deepest = runs[(runs["hidden"] == (100,) * 4) & runs["sweep"].isin(depth_names)]
+        for model in ("signed", "unsigned"):
+            curves = 1 - pd.DataFrame(deepest[deepest["model"] == model]["error"].tolist()) / 100
+            curves = curves.dropna(axis=1)
+            mean, std = curves.mean(), curves.std().fillna(0)
+            ax.plot(mean.index, mean, color=PAPER_COLORS[model], lw=1.1, label=PAPER_LABELS[model])
+            ax.fill_between(mean.index, mean - std, mean + std, color=PAPER_COLORS[model], alpha=0.22, lw=0)
+            # Stuck 2025's stated accuracy after its 100 epochs, at the right-hand edge.
+            _reference_mark(ax, mean.index[-1], PAPER[model][4] / 100, model, clip_on=False)
+        ax.set_xlim(0, 100)
+        ax.set_ylim(0, 1)
+        ax.set_xlabel("Number of Training Epochs")
+        ax.set_ylabel("Classification Accuracy")
+        _reference_legend(ax, bptt=False, loc="center", bbox_to_anchor=(0.55, 0.74), **legend)
+
+        for ax, tag in zip(axes, ("A1", "A2", "A3")):
+            ax.set_title(tag, loc="left", fontweight="bold", fontsize=9, x=-0.2)
+        fig.tight_layout(w_pad=1.6)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        fig.savefig(out.with_suffix(".pdf"))
+        fig.savefig(out.with_suffix(".png"), dpi=300)
+        plt.close(fig)
+    print(f"saved {out.with_suffix('.pdf')} and {out.with_suffix('.png')}")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
@@ -129,6 +245,10 @@ def main() -> None:
     parser.add_argument(
         "--width", nargs="+", default=None, metavar="SWEEP",
         help="names of the directories whose runs go in A2 (default: all of them)",
+    )  # fmt: skip
+    parser.add_argument(
+        "--paper-out", type=Path, default=None, metavar="PATH",
+        help="also write the version for the paper here, as .pdf and .png",
     )  # fmt: skip
     args = parser.parse_args()
 
@@ -224,6 +344,8 @@ def main() -> None:
     args.out.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(args.out, dpi=130)
     print(f"saved {args.out} and {summary_path}")
+    if args.paper_out is not None:
+        paper_figure(runs, table, depth_names, width_names, args.paper_out)
 
 
 if __name__ == "__main__":
