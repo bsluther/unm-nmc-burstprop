@@ -1,0 +1,39 @@
+% Headline numbers for the Figure 3A replication: ours against Stuck 2025. Needs \usepackage{booktabs}.
+% AI DISCLOSURE: written by Claude at Brian Luther's request.
+%
+% Ours: runs/fig3a_summary.csv (100 minus final_error, with final_sem), 100 epochs, 4 seeds (3 at 800 neurons).
+% Stuck 2025, with a standard error: stated in the text of their section 4.1.
+% Stuck 2025, starred: read off the bars of their Fig. 3A by measuring the image. The same measurement
+% reproduces the six stated values to within 0.1 points for the signed model and the width panel, and to
+% within 0.5 points for the tall bars of the depth panel, where one pixel is 0.16 points. Read-off values
+% below 95% are therefore given as whole numbers.
+% BPTT is Stuck 2025's only. Our own baseline (runs/baseline) had 100 epochs against their 200 and is left out.
+\begin{table*}
+  \centering
+  \caption{Test accuracy (\%) on rate-coded MNIST with symmetric feedback, ours against
+    \textcite{stuck2025burstdependent}. Ours: mean $\pm$ standard error over 4 seeds (3 at 800 neurons)
+    after 100 epochs. Stuck 2025: values with a standard error are stated in their text (10 seeds);
+    starred values are not stated and were read off the bars of their Fig.~3A. BPTT is their
+    backpropagation-through-time baseline, trained for 200 epochs. Our signed model uses different
+    hyperparameters in the depth and width sweeps, so its 100-neuron network appears twice.}
+  \label{tab: fig3repro}
+  \begin{tabular}{lccccc}
+    \toprule
+    & \multicolumn{2}{c}{Signed} & \multicolumn{2}{c}{Unsigned} & BPTT \\
+    \cmidrule(lr){2-3} \cmidrule(lr){4-5} \cmidrule(lr){6-6}
+    Network & Ours & Stuck 2025 & Ours & Stuck 2025 & Stuck 2025 \\
+    \midrule
+    \multicolumn{6}{l}{\emph{Depth (100 neurons per layer)}} \\
+    1 & $96.2 \pm 0.1$ & $97.2 \pm 0.1$ & $95.5 \pm 0.1$ & $96.8 \pm 0.1$ & $97.7 \pm 0.1$ \\
+    2 & $95.6 \pm 0.4$ & $96.5^{*}$     & $87.0 \pm 0.8$ & $94^{*}$ & $96.9^{*}$ \\
+    3 & $95.7 \pm 0.1$ & $96.3^{*}$     & $52.7 \pm 1.5$ & $84^{*}$ & $93^{*}$ \\
+    4 & $95.3 \pm 0.1$ & $95.9 \pm 0.1$ & $26.3 \pm 4.0$ & $64 \pm 1$ & $84 \pm 1$ \\
+    \midrule
+    \multicolumn{6}{l}{\emph{Width (one hidden layer)}} \\
+    100 & $96.1 \pm 0.1$ & $97.2 \pm 0.1$ & $95.5 \pm 0.1$ & $96.8 \pm 0.1$ & $97.7 \pm 0.1$ \\
+    200 & $96.9 \pm 0.1$ & $97.6^{*}$     & $96.9 \pm 0.1$ & $97.5^{*}$ & $98.1^{*}$ \\
+    400 & $97.3 \pm 0.1$ & $97.9^{*}$     & $97.3 \pm 0.1$ & $97.9^{*}$ & $98.2^{*}$ \\
+    800 & $97.7 \pm 0.1$ & $97.9^{*}$     & $97.5 \pm 0.1$ & $97.7^{*}$ & $98.2^{*}$ \\
+    \bottomrule
+  \end{tabular}
+\end{table*}

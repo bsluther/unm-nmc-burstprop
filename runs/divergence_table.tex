@@ -1,0 +1,32 @@
+% Settings where the paper's text, the thesis code and our runs differ. Needs \usepackage{booktabs}.
+% AI DISCLOSURE: written by Claude at Brian Luther's request.
+%
+% Sources: Stuck 2025 sections 3.4, 3.7, 3.8 and eq. 13; the listing in the appendix of Stuck's MSc thesis;
+% src/burstlab/presets.py (signed_deep for the last column; thesis and unsigned_thesis follow the thesis-code
+% column). All values are in our units: the thesis code's values are converted as described in the docstring
+% of presets.thesis, and the learning rate is per image (our runs use batches of 100 at 100 times this value).
+\begin{table}
+  \centering
+  \small
+  \setlength{\tabcolsep}{3.5pt}
+  \caption{Settings where the text of \textcite{stuck2025burstdependent}, the code in
+    \textcite{stuck2024thesis} and our runs differ, in our units. Our signed width sweep and all unsigned
+    runs use the thesis-code values (Code); Ours is the signed depth sweep. Feedback scales multiply
+    the feedback weights from the output layer and from a hidden layer. $n$ is the number of presynaptic
+    neurons. The learning rate is per image.}
+  \label{tab: divergence}
+  \begin{tabular}{lccc}
+    \toprule
+    Setting & Paper & Code & Ours \\
+    \midrule
+    Feedback scale, output & $0.1$ & $10$ & $1.0$ \\
+    Feedback scale, hidden & $1$ & $1$ & $0.3$ \\
+    Teaching, $\gamma_T$ & $10^{-3}$ & $10^{-2}$ & $3 \times 10^{-3}$ \\
+    Regularizer, $\gamma_R$ & $10^{-5}$ & $10^{-4}$ & $10^{-5}$ \\
+    Hidden target rate (Hz) & $20$ & $20$ & $80$ \\
+    Weight s.d. & not given & $0.1/\sqrt{n}$ & $0.04/\sqrt{n}$ \\
+    Input rate (Hz) & $20$--$200$ & $0$--$200$ & $20$--$200$ \\
+    Learning rate, $\eta$ & $10^{-8}$ & $10^{-8}$ & $3 \times 10^{-8}$ \\
+    \bottomrule
+  \end{tabular}
+\end{table}
